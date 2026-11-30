@@ -27,6 +27,7 @@ namespace ImpresosAlvarez
             public string fecha { get; set; }
             public double pagado { get; set; }
             public double total { get; set; }
+            public string tipo { get; set; }    
             public int id_cliente { get; set; }
             public string nombre { get; set; }
             public string estado { get; set; }
@@ -63,6 +64,19 @@ namespace ImpresosAlvarez
                         total = (double)f.total,
                         id_cliente = f.id_cliente
                     })
+                    .Join(dbContext.FacturaDigital,
+                        f => f.id_factura,
+                        fd => fd.id_factura,
+                        (f, fd) => new
+                        {
+                            id_factura = f.id_factura,
+                            numero = f.numero,
+                            fecha = f.fecha,
+                            pagado = f.pagado,
+                            total = f.total,
+                            id_cliente = f.id_cliente,
+                            tipo = fd.forma_pago
+                        })
                     .Join(dbContext.Clientes,
                         f => f.id_cliente,
                         c => c.id_cliente,
@@ -74,7 +88,8 @@ namespace ImpresosAlvarez
                             pagado = f.pagado,
                             total = f.total,
                             id_cliente = f.id_cliente,
-                            nombre = c.nombre
+                            nombre = c.nombre,
+                            tipo = f.tipo
                         })
                     .ToList();
 
@@ -104,6 +119,20 @@ namespace ImpresosAlvarez
                         facturasPendientesPre.Where(f => f.id_factura == factura.id_factura).ToList().ForEach(f =>
                         {
                             f.estado = "SIN PAGO";
+                        });
+                    }
+                    if (factura.tipo == "99")
+                    {
+                        facturasPendientesPre.Where(f => f.id_factura == factura.id_factura).ToList().ForEach(f =>
+                        {
+                            f.tipo = "PPD";
+                        });
+                    }
+                    else
+                    {
+                        facturasPendientesPre.Where(f => f.id_factura == factura.id_factura).ToList().ForEach(f =>
+                        {
+                            f.tipo = "PUE";
                         });
                     }
                 }
