@@ -1,4 +1,4 @@
-﻿using ImpresosAlvarez.Clases;
+using ImpresosAlvarez.Clases;
 using ImpresosAlvarez.Entity;
 using iText.IO.Font.Constants;
 using iText.IO.Image;
@@ -203,6 +203,7 @@ namespace ImpresosAlvarez
                     try
                     {
                         using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
+                        using (var transaccionNota = dbContext.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
                         {
                             foreach (CotizacionLlenado item in _cotizacion)
                             {
@@ -221,10 +222,7 @@ namespace ImpresosAlvarez
                             int NumerodeNotaActual = 0;
                             int IdPago = 0;
 
-                            var NumeroNota = dbContext.NumeroNota.Where(N => N.id_numeronota == 1).FirstOrDefault();
-                            NumerodeNotaActual = (int.Parse(NumeroNota.numero));
-                            NumeroNota.numero = (int.Parse(NumeroNota.numero) + 1).ToString();
-                            dbContext.SaveChanges();
+                            NumerodeNotaActual = NotaVentaDesarrollo.ReservarFolio(dbContext);
 
                             var Nota = new Notas();
 
@@ -238,7 +236,7 @@ namespace ImpresosAlvarez
                             _NumeroNota = NumerodeNotaActual.ToString();
                             Nota.solicita = tbSolicita.Text;
 
-                            dbContext.Notas.Add(Nota);
+                            NotaVentaDesarrollo.CrearNota(dbContext,Nota);
 
                             dbContext.SaveChanges();
 
@@ -355,7 +353,16 @@ namespace ImpresosAlvarez
 
                             dbContext.SaveChanges();
 
-                            ImprimirPDF();
+                            transaccionNota.Commit();
+                            try
+                            {
+                                ImprimirPDF();
+                            }
+                            catch (Exception ex)
+                            {
+                                MessageBox.Show("La nota " + _NumeroNota + " ya quedó guardada. "
+                                    + "Puedes reimprimirla desde Corte Diario.\n" + ex.Message, "PDF de nota");
+                            }
 
                             this.Close();
                         }
@@ -370,11 +377,9 @@ namespace ImpresosAlvarez
 
         public void ImprimirPDF()
         {
-            String rutaPDF = "";
-
+            var clientePdf = PdfDeNota.DesdeCliente(_clienteElegido, tbSolicita.Text);
+            string rutaPDF = PdfDeNota.Ruta(_NumeroNota, false);
             Document document = null;
-
-            rutaPDF = @"C:\Impresos\Cotizaciones\Cotizacion_" + _NumeroNota + ".pdf";
 
             //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(rutaPDF));
             PdfDocument pdf = new PdfDocument(new PdfWriter(rutaPDF));
@@ -481,24 +486,12 @@ namespace ImpresosAlvarez
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                 .Add(new Paragraph("NOMBRE")));
 
-            if (_clienteElegido.pseudonimo.Contains("VARIOS"))
-            {
-                table.AddCell(new Cell(1, 3)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(tbSolicita.Text)));
-            }
-            else
-            {
-                table.AddCell(new Cell(1, 3)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(lblNombreCliente.Content.ToString())));
-            }
+            table.AddCell(new Cell(1, 3)
+                .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
+                .SetFont(f)
+                .SetFontSize(fs)
+                .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
+                .Add(new Paragraph(clientePdf.Nombre)));
                 
 
             table.AddCell(new Cell()
@@ -513,24 +506,12 @@ namespace ImpresosAlvarez
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                 .Add(new Paragraph("NOMBRE")));
 
-            if (_clienteElegido.pseudonimo.Contains("VARIOS"))
-            {
-                table.AddCell(new Cell(1, 3)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(tbSolicita.Text)));
-            }
-            else
-            {
-                table.AddCell(new Cell(1, 3)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(lblNombreCliente.Content.ToString())));
-            }
+            table.AddCell(new Cell(1, 3)
+                .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
+                .SetFont(f)
+                .SetFontSize(fs)
+                .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
+                .Add(new Paragraph(clientePdf.Nombre)));
 
             //4to Renglón
 
@@ -547,7 +528,7 @@ namespace ImpresosAlvarez
                 .SetFont(f)
                 .SetFontSize(fs)
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                .Add(new Paragraph(lblDireccionCliente.Content.ToString())));
+                .Add(new Paragraph(clientePdf.Direccion)));
 
             table.AddCell(new Cell()
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
@@ -566,7 +547,7 @@ namespace ImpresosAlvarez
                 .SetFont(f)
                 .SetFontSize(fs)
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                .Add(new Paragraph(lblDireccionCliente.Content.ToString())));
+                .Add(new Paragraph(clientePdf.Direccion)));
 
             //5to Renglón
 
@@ -583,7 +564,7 @@ namespace ImpresosAlvarez
                 .SetFont(f)
                 .SetFontSize(fs)
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                .Add(new Paragraph(lblLugar.Content.ToString())));
+                .Add(new Paragraph(clientePdf.Ciudad)));
 
             table.AddCell(new Cell()
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
@@ -602,7 +583,7 @@ namespace ImpresosAlvarez
                 .SetFont(f)
                 .SetFontSize(fs)
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                .Add(new Paragraph(lblLugar.Content.ToString())));
+                .Add(new Paragraph(clientePdf.Ciudad)));
 
             //to renglón Separador
 
@@ -610,7 +591,7 @@ namespace ImpresosAlvarez
                 .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                 );
 
-            ImageData imageData = ImageDataFactory.Create(@"Imagenes/LogoAlvarez.png");
+            ImageData imageData = ImageDataFactory.Create(ArchivosDePruebas.Logotipo());
 
             iText.Layout.Element.Image pdfImg = new iText.Layout.Element.Image(imageData);
             pdfImg.SetHeight(250);
@@ -802,23 +783,9 @@ namespace ImpresosAlvarez
 
             document.Close();
 
-            Process prc = new System.Diagnostics.Process();
-            prc.StartInfo.FileName = rutaPDF;
-            prc.Start();
+            PdfDeNota.Abrir(rutaPDF);
 
-            /*
-            byte[] content = Pdf
-                .From(html)
-                .OfSize(PaperSize.Letter)
-                .Content();
-            String rutaPDF = @"C:\OpcyonApp\Cotizacion_" + cotizacion.IdCotizacion + ".pdf";
-
-            File.WriteAllBytes(rutaPDF, content);
-
-            Process prc = new System.Diagnostics.Process();
-            prc.StartInfo.FileName = rutaPDF;
-            prc.Start();
-            */
+            
         }
 
         private void dgNotasPasadas_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -907,6 +874,64 @@ namespace ImpresosAlvarez
         private void Button_Click_6(object sender, RoutedEventArgs e)
         {
             tbAbono.Text = _TotalNota.ToString();
+        }
+    }
+
+    internal sealed class PdfDeNota
+    {
+        internal string Nombre { get; private set; }
+        internal string Direccion { get; private set; }
+        internal string Ciudad { get; private set; }
+
+        internal static PdfDeNota DesdeCliente(Clientes cliente, string solicita)
+        {
+            string nombre = cliente?.nombre?.Trim();
+            string alias = cliente?.pseudonimo?.Trim();
+            string solicitante = solicita?.Trim();
+            bool esGenerico = alias?.IndexOf("VARIOS", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (esGenerico && !string.IsNullOrWhiteSpace(solicitante))
+                nombre = solicitante;
+            if (string.IsNullOrWhiteSpace(nombre))
+                nombre = string.IsNullOrWhiteSpace(alias) ? solicitante : alias;
+
+            string cp = cliente?.codigo_postal?.Trim();
+            return new PdfDeNota
+            {
+                Nombre = nombre ?? "",
+                Direccion = Unir(cliente?.domicilio, cliente?.colonia,
+                    string.IsNullOrWhiteSpace(cp) ? null : "CP " + cp),
+                Ciudad = Unir(cliente?.ciudad, cliente?.estado)
+            };
+        }
+
+        private static string Unir(params string[] partes)
+        {
+            return string.Join(" ", partes.Where(parte => !string.IsNullOrWhiteSpace(parte))
+                .Select(parte => parte.Trim()));
+        }
+
+        internal static string Ruta(string folio, bool reimpresion)
+        {
+            const string carpeta = @"C:\Impresos\Cotizaciones";
+            if (string.IsNullOrWhiteSpace(folio) || folio.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+                throw new System.IO.IOException("El folio de la nota no es válido para generar el PDF.");
+
+            System.IO.Directory.CreateDirectory(carpeta);
+            string prefijo = reimpresion ? "CotizacionReimpresion_" : "Cotizacion_";
+            return System.IO.Path.Combine(carpeta, prefijo + folio + ".pdf");
+        }
+
+        internal static void Abrir(string ruta)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(ruta) { UseShellExecute = true, Verb = "open" })?.Dispose();
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                MessageBox.Show("El PDF está guardado en:\n" + ruta
+                    + "\nWindows no pudo abrirlo: " + ex.Message, "PDF de nota");
+            }
         }
     }
 }

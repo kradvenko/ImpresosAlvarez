@@ -1,0 +1,79 @@
+<Window x:Class="ImpresosAlvarez.TableroImpresion"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Operación de Impresión · Supervisión · ENTORNO DE PRUEBAS" Width="1280" Height="720"
+        MinWidth="960" MinHeight="520" WindowState="Maximized" Background="#F2F5FA"
+        Loaded="Cargado" Closed="Cerrado" PreviewKeyDown="Tecla">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="12,7" Background="#11284D">
+            <DockPanel>
+                <TextBlock x:Name="Conexion" DockPanel.Dock="Right" Foreground="#A8E2CB" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                <TextBlock Text="Impresos Álvarez · Impresión · ENTORNO DE PRUEBAS" Foreground="White" FontSize="21" FontWeight="Bold"/>
+            </DockPanel>
+        </Border>
+        <DockPanel x:Name="Herramientas" DockPanel.Dock="Top" Margin="10,6">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Actualizar" Click="Actualizar_Click" Padding="10,5" Margin="5,0"/>
+                <Button x:Name="PantallaCompleta" Content="Vista TV (F11)" Padding="10,5" Click="Pantalla_Click"/>
+            </StackPanel>
+            <ComboBox x:Name="Filtro" DockPanel.Dock="Left" Width="135" SelectedIndex="0" SelectionChanged="Filtrar">
+                <ComboBoxItem Content="Activas"/><ComboBoxItem Content="Terminadas"/><ComboBoxItem Content="Históricas"/>
+            </ComboBox>
+            <TextBlock DockPanel.Dock="Left" Text="Buscar" Margin="12,0,5,0" VerticalAlignment="Center"/>
+            <TextBox x:Name="Buscar" Padding="5,3" TextChanged="Filtrar" ToolTip="Folio, cliente o trabajo"/>
+        </DockPanel>
+        <UniformGrid DockPanel.Dock="Top" Columns="5" Margin="6,2">
+            <Border Margin="4" Background="#DDE8F6" Padding="8"><TextBlock x:Name="SinAsignar" FontWeight="Bold" FontSize="15"/></Border>
+            <Border Margin="4" Background="#ECE5FA" Padding="8"><TextBlock x:Name="Asignadas" FontWeight="Bold" FontSize="15"/></Border>
+            <Border Margin="4" Background="#D7EBFC" Padding="8"><TextBlock x:Name="EnProceso" FontWeight="Bold" FontSize="15"/></Border>
+            <Border Margin="4" Background="#FCE1E4" Padding="8"><TextBlock x:Name="Vencidas" FontWeight="Bold" FontSize="15"/></Border>
+            <Border Margin="4" Background="#D7EFE4" Padding="8"><TextBlock x:Name="TerminadasHoy" FontWeight="Bold" FontSize="15"/></Border>
+        </UniformGrid>
+        <Border DockPanel.Dock="Bottom" Background="#11284D" Padding="9,6">
+            <TextBlock x:Name="Pie" Foreground="White"/>
+        </Border>
+        <ItemsControl x:Name="Columnas" Margin="5,2,5,5">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Columns="6"/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="White" CornerRadius="5" Margin="4" Padding="5">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top" Background="#173657" Padding="7,5">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Nombre}" Foreground="White" FontWeight="Bold" FontSize="16"/>
+                                    <TextBlock Text="{Binding Indicador}" Foreground="#DCEBFF" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl ItemsSource="{Binding Tarjetas}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#EEF3F9" CornerRadius="4" Padding="5" Margin="0,4,0,0" MinHeight="122">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Border DockPanel.Dock="Right" Background="{Binding Color}" Padding="3,1">
+                                                            <TextBlock Text="{Binding Semaforo}" Foreground="White" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Folio}" FontWeight="Bold" FontSize="15"/>
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Trabajo}" FontWeight="Bold" FontSize="14" TextWrapping="Wrap" MaxHeight="34" ToolTip="{Binding Trabajo}"/>
+                                                    <TextBlock Text="{Binding Cliente}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Cliente}"/>
+                                                    <TextBlock Text="{Binding Especificaciones}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Especificaciones}"/>
+                                                    <TextBlock Text="{Binding Responsable}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Estatus}" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Fechas}" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </DockPanel>
+</Window>

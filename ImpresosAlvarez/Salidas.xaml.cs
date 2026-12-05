@@ -1,4 +1,4 @@
-﻿using ImpresosAlvarez.Entity;
+using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,6 +28,7 @@ namespace ImpresosAlvarez
 
         private void btnNuevaSalida_Click(object sender, RoutedEventArgs e)
         {
+            if (!MaterialesDesarrollo.AdminInventario(Usuario)) return;
             ControlSalidaInventario salida = new ControlSalidaInventario(this, "NUEVO", null);
             salida.ShowDialog();
         }
@@ -37,8 +38,15 @@ namespace ImpresosAlvarez
             this.Close();
         }
 
+        internal Usuarios Usuario {get;set;}
+
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            if (!MaterialesDesarrollo.ConsultarInventario(Usuario)) { Close(); return; }
+            if (!MaterialesDesarrollo.AdminInventario(Usuario))
+            {
+                btnNuevaSalida.Visibility=btnModificar.Visibility=Visibility.Collapsed;
+            }
             dpFecha.SelectedDate = DateTime.Now;
         }
 
@@ -140,6 +148,7 @@ namespace ImpresosAlvarez
 
         private void btnModificar_Click(object sender, RoutedEventArgs e)
         {
+            if (!MaterialesDesarrollo.AdminInventario(Usuario)) return;
             if (dgSalidas.SelectedItem != null)
             {
                 SalidasInventario salidaInventario = (SalidasInventario)dgSalidas.SelectedItem;

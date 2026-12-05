@@ -1,4 +1,5 @@
-﻿using ImpresosAlvarez.Entity;
+using System.Data.Entity;
+using ImpresosAlvarez.Entity;
 using iText.IO.Font.Constants;
 using iText.Kernel.Colors;
 using iText.Kernel.Font;
@@ -26,6 +27,33 @@ namespace ImpresosAlvarez
     /// <summary>
     /// Lógica de interacción para ReimprimirOrden.xaml
     /// </summary>
+    internal static class MenuReimpresion
+    {
+        internal static void Agregar(ItemsControl lista,Func<object,string> folio)
+        {
+            var menu=new ContextMenu();
+            var item=new MenuItem{Header="Reimprimir orden"};
+            menu.Items.Add(item);
+            lista.ContextMenu=menu;
+            Func<object> seleccion=()=>lista is DataGrid tabla?tabla.SelectedItem:((ListBox)lista).SelectedItem;
+            lista.PreviewMouseRightButtonDown+=(s,e)=>
+            {
+                if(!(e.OriginalSource is DependencyObject origen))return;
+                var contenedor=ItemsControl.ContainerFromElement(lista,origen);
+                if(contenedor is DataGridRow fila)fila.IsSelected=true;
+                if(contenedor is ListBoxItem tarjeta)tarjeta.IsSelected=true;
+            };
+            menu.Opened+=(s,e)=>item.IsEnabled=seleccion()!=null;
+            item.Click+=(s,e)=>
+            {
+                var seleccionada=seleccion();
+                if(seleccionada==null || !double.TryParse(folio(seleccionada),System.Globalization.NumberStyles.Number,
+                    FlujoDisenoPruebas.Cultura,out var numero))return;
+                try{ArchivosDePruebas.AbrirOrdenPdf(NuevaOrden.GenerarPdfOrden(numero,permitirHistorica:true));}
+                catch(Exception ex){MessageBox.Show(Window.GetWindow(lista),ex.GetBaseException().Message,"Reimprimir orden");}
+            };
+        }
+    }
     public partial class ReimprimirOrden : Window
     {
         public ReimprimirOrden()
@@ -49,6 +77,26 @@ namespace ImpresosAlvarez
         public void ImprimirPDF(String NumeroOrden)
         {
             int PExc = 1;
+            if (double.TryParse(NumeroOrden, out var folio))
+            {
+                try
+                {
+                    using (var db = new ImpresosBDEntities())
+                    {
+                        var orden = db.Ordenes.AsNoTracking().SingleOrDefault(o => o.numero == folio);
+                        if (orden != null && (!EntornoAprobado.Desarrollo || FlujoDisenoPruebas.TieneFlujo(orden.id_orden)))
+                        {
+                            ArchivosDePruebas.AbrirOrdenPdf(NuevaOrden.GenerarPdfOrden(folio,permitirHistorica:!EntornoAprobado.Desarrollo));
+                            return;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.GetBaseException().Message, "ENTORNO DE PRUEBAS");
+                    return;
+                }
+            }
             try
             {
                 Ordenes OrdenElegida;
@@ -72,11 +120,10 @@ namespace ImpresosAlvarez
 
                 Document document = null;
 
-                System.IO.Directory.CreateDirectory(@"C:\Impresos\Ordenes");
-                rutaPDF = @"C:\Impresos\Ordenes\Orden_" + NumeroOrden + ".pdf";
+                rutaPDF = ArchivosDePruebas.NuevoPdf("Orden_", NumeroOrden);
 
-                //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(rutaPDF));
-                PdfDocument pdf = new PdfDocument(new PdfWriter(rutaPDF));
+                //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(ArchivosDePruebas.CrearPdf(rutaPDF)));
+                PdfDocument pdf = new PdfDocument(new PdfWriter(ArchivosDePruebas.CrearPdf(rutaPDF)));
                 document = new Document(pdf, PageSize.LETTER);
 
                 document.SetMargins(10, 10, 10, 10);
@@ -1223,7 +1270,7 @@ namespace ImpresosAlvarez
 
                 /*
 
-                ImageData imageData = ImageDataFactory.Create(@"Imagenes/LogoAlvarez.png");
+                ImageData imageData = ImageDataFactory.Create(ArchivosDePruebas.Logotipo());
 
                 iText.Layout.Element.Image pdfImg = new iText.Layout.Element.Image(imageData);
 
@@ -1242,23 +1289,9 @@ namespace ImpresosAlvarez
 
                 document.Close();
 
-                Process prc = new System.Diagnostics.Process();
-                prc.StartInfo.FileName = rutaPDF;
-                prc.Start();
+                ArchivosDePruebas.MostrarPdf(rutaPDF);
 
-                /*
-                byte[] content = Pdf
-                    .From(html)
-                    .OfSize(PaperSize.Letter)
-                    .Content();
-                String rutaPDF = @"C:\OpcyonApp\Cotizacion_" + cotizacion.IdCotizacion + ".pdf";
-
-                File.WriteAllBytes(rutaPDF, content);
-
-                Process prc = new System.Diagnostics.Process();
-                prc.StartInfo.FileName = rutaPDF;
-                prc.Start();
-                */
+                
             }
             catch (Exception exc)
             {

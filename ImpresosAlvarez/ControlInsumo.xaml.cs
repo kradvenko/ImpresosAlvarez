@@ -1,4 +1,4 @@
-﻿using ImpresosAlvarez.Entity;
+using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -74,13 +74,17 @@ namespace ImpresosAlvarez
                     Insumos InsumoM = dbContext.Insumos.Where(I => I.id_insumo == Insumo.id_insumo).FirstOrDefault();
                     InsumoM.id_categoria = int.Parse(cbCategorias.SelectedValue.ToString());
                     InsumoM.descripcion = tbDescripcion.Text;
-                    InsumoM.stock = int.Parse(tbStock.Text);
-                    InsumoM.precio = double.Parse(tbPrecio.Text);
+                    InsumoM.stock = string.IsNullOrWhiteSpace(tbStock.Text)?(double?)null:double.Parse(tbStock.Text);
+                    InsumoM.precio = string.IsNullOrWhiteSpace(tbPrecio.Text)?(double?)null:double.Parse(tbPrecio.Text);
                     InsumoM.estado = "ACTIVO";
 
                     //dbContext.Insumos.Add(Insumo);
 
                     dbContext.SaveChanges();
+                    if (InsumoM.precio.HasValue && InsumoM.precio>0 && InsumoM.precio!=Insumo.precio)
+                        dbContext.Database.ExecuteSqlCommand(@"UPDATE dbo.CatalogoPapelPruebas SET revision=NULL,
+                            precio_pareja=CASE WHEN revision IS NOT NULL THEN NULL ELSE precio_pareja END WHERE id_insumo=@id;",
+                            new System.Data.SqlClient.SqlParameter("@id",InsumoM.id_insumo));
 
                     Parent.ActualizarListaInsumos();
                     this.Close();
@@ -93,9 +97,9 @@ namespace ImpresosAlvarez
                     Insumo = new Insumos();
                     Insumo.id_categoria = int.Parse(cbCategorias.SelectedValue.ToString());                    
                     Insumo.descripcion = tbDescripcion.Text;
-                    Insumo.stock = int.Parse(tbStock.Text);
+                    Insumo.stock = string.IsNullOrWhiteSpace(tbStock.Text)?(double?)null:double.Parse(tbStock.Text);
                     Insumo.estado = "ACTIVO";
-                    Insumo.precio = double.Parse(tbPrecio.Text);
+                    Insumo.precio = string.IsNullOrWhiteSpace(tbPrecio.Text)?(double?)null:double.Parse(tbPrecio.Text);
 
                     dbContext.Insumos.Add(Insumo);
 

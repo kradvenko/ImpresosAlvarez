@@ -738,6 +738,10 @@
                     <Label Grid.Column="1" Content="Reporte Ventas Directas" VerticalAlignment="Center"></Label>
                 </Grid>
             </Button>
+            <Button x:Name="btnTablerosAreas" Grid.Row="6" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Tableros de Áreas" Click="btnTablerosAreas_Click"/>
+
+            <Button x:Name="btnFacturasSinPagar" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Facturas sin pagar" Click="btnCobranzaPendiente_Click"/>
+            <Button x:Name="btnNotasSinPagar" Grid.Row="7" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Notas sin pagar" Click="btnCobranzaPendiente_Click"/>
 
         </Grid>
 
@@ -763,6 +767,9 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
+            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Operación de Impresión" Tag="IMPRESION" Click="btnOperacionEtapa_Click"/>
+            <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Recibir material" Tag="Entrada" Click="btnMateriales_Click"/>
+            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
             <Button x:Name="btnTrabajosEnImpresion" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Trabajos en Impresión" Click="btnTrabajosEnImpresion_Click"></Button>
         </Grid>
 
@@ -788,6 +795,9 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
+            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Operación de Terminado" Tag="TERMINADO" Click="btnOperacionEtapa_Click"/>
+            <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Recibir material" Tag="Entrada" Click="btnMateriales_Click"/>
+            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
             <Button x:Name="btnTrabajosEnTerminado" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Trabajos en Terminado" Click="btnTrabajosEnTerminado_Click"></Button>
         </Grid>
 
@@ -813,7 +823,8 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
-            <Button x:Name="btnDisenoPendientes" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" Content="Ordenes Pendientes" Click="btnDisenoPendientes_Click"></Button>
+            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
+            <Button x:Name="btnDisenoPendientes" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Operación de Diseño" Click="btnDisenoPendientes_Click"></Button>
         </Grid>
 
         <Grid x:Name="gInventario" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" Margin="5" Visibility="Hidden">
@@ -841,6 +852,10 @@
             <Button x:Name="btnExistencias" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" Content="Existencias" Click="btnExistencias_Click"></Button>
             <Button x:Name="btnEntradas" Grid.Row="0" Grid.Column="2" Style="{StaticResource btnInterfaz01}" Content="Entradas" Click="btnEntradas_Click"></Button>
             <Button x:Name="btnSalidas" Grid.Row="0" Grid.Column="3" Style="{StaticResource btnInterfaz01}" Content="Salidas" Click="btnSalidas_Click"></Button>
+            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Registrar entrada" Tag="Entrada" Click="btnMateriales_Click"/>
+            <Button Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Salidas, merma y devolución" Tag="Movimiento" Click="btnMateriales_Click"/>
+            <Button Grid.Row="1" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Ajuste de conteo" Tag="Conteo" Click="btnMateriales_Click"/>
+            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Materiales por pedir" Tag="Compras" Click="btnMateriales_Click"/>
         </Grid>
 
         <Grid x:Name="gAdministracion" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" Margin="5" Visibility="Hidden">
@@ -865,6 +880,7 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
+            <Button x:Name="btnControlFinanciero" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Control Financiero" Click="btnControlFinanciero_Click"/>
             <Button x:Name="btnControlUsuarios" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" Content="Usuarios" Click="btnControlUsuarios_Click"></Button>
 
             <Button x:Name="btnOrdenesSinFactura" Grid.Row="0" Grid.Column="3" Style="{StaticResource btnInterfaz01}" Content="Ordenes sin factura" Click="btnOrdenesSinFactura_Click"></Button>

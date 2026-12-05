@@ -1,4 +1,4 @@
-﻿using ImpresosAlvarez.Entity;
+using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -36,7 +36,7 @@ namespace ImpresosAlvarez
             ListaUsuarios = new List<Usuarios>();
             using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
             {
-                ListaUsuarios = dbContext.Usuarios.ToList();
+                ListaUsuarios = dbContext.Usuarios.Where(cuenta => cuenta.nombre.StartsWith(Login.PrefijoPruebas)).ToList();
                 dgUsuarios.ItemsSource = ListaUsuarios;
             }
         }
@@ -48,7 +48,6 @@ namespace ImpresosAlvarez
                 Usuarios ele = (Usuarios)dgUsuarios.SelectedItem;
 
                 tbNombre.Text = ele.nombre;
-                tbPass.Text = ele.pass;
                 cbTipo.Text = ele.tipo;
                 cbEstado.Text = ele.estado;
             }
@@ -58,25 +57,19 @@ namespace ImpresosAlvarez
         {
             if (dgUsuarios.SelectedItem != null)
             {
-                String Nombre = tbNombre.Text;
-                String Pass = tbPass.Text;
-                String Tipo = cbTipo.Text;
                 String Estado = cbEstado.Text;
 
                 Usuarios ele = (Usuarios)dgUsuarios.SelectedItem;
 
                 using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
                 {
-                    Usuarios u = dbContext.Usuarios.Where(T => T.id_usuario == ele.id_usuario).First();
+                    Usuarios u = dbContext.Usuarios.Where(T => T.id_usuario == ele.id_usuario && T.nombre.StartsWith(Login.PrefijoPruebas)).First();
 
-                    u.nombre = Nombre;
-                    u.pass = Pass;
-                    u.tipo = Tipo;
                     u.estado = Estado;
 
                     dbContext.SaveChanges();
 
-                    ListaUsuarios = dbContext.Usuarios.ToList();
+                    ListaUsuarios = dbContext.Usuarios.Where(cuenta => cuenta.nombre.StartsWith(Login.PrefijoPruebas)).ToList();
                     dgUsuarios.ItemsSource = ListaUsuarios;
 
                     MessageBox.Show("Se ha actualizado el usuario");

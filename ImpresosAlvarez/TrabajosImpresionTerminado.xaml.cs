@@ -1,6 +1,7 @@
-﻿using ImpresosAlvarez.Entity;
+using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
+using System.Data.Entity;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text;
@@ -38,39 +39,35 @@ namespace ImpresosAlvarez
 
         private void btnEnviar_Click(object sender, RoutedEventArgs e)
         {
-            if (dgTrabajos.SelectedItem != null)
+            if(!(dgTrabajos.SelectedItem is Ordenes orden))return;
+            var actor=(Owner as MainWindow)?.CurrentUser;
+            try
             {
-                if (MessageBox.Show("Desea enviar a entrega?", "ATENCION", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-                {
-                    InfoTaller info = new InfoTaller(this);
-                    info.ShowDialog();
-                }
+                var seguimiento=new SeguimientoOrdenes(actor);
+                if(orden.estado=="IMPRESION")seguimiento.AbrirTransferenciaImpresion(this,orden.id_orden,"POR ENTREGAR");
+                else if(orden.estado=="TERMINADO")seguimiento.AbrirTransferenciaTerminado(this,orden.id_orden);
+                Window_Loaded(this,new RoutedEventArgs());
             }
+            catch(Exception ex){MessageBox.Show(this,ex.GetBaseException().Message,"Seguimiento de Órdenes");}
         }
-        public void EnviarOrden(bool Aplica, int IdLamina, int IdNegativo, Usuarios UsuarioGuarda)
+
+        public void EnviarOrden(bool aplica,int idLamina,int idNegativo,Usuarios usuarioGuarda)
         {
-            Ordenes elegida = (Ordenes)dgTrabajos.SelectedItem;
-            using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
+            if(!(dgTrabajos.SelectedItem is Ordenes seleccion))return;
+            var actor=(Owner as MainWindow)?.CurrentUser;
+            using(var db=new ImpresosBDEntities())
             {
-                Ordenes orden = dbContext.Ordenes.Where(T => T.id_orden == elegida.id_orden).First();
-                orden.estado = "POR ENTREGAR";
-                orden.inicio_por_entregar = DateTime.Now.ToShortDateString();
-                dbContext.SaveChanges();
-
-                if (Aplica)
+                var orden=db.Ordenes.AsNoTracking().SingleOrDefault(o=>o.id_orden==seleccion.id_orden);
+                if(orden==null || (orden.estado!="IMPRESION" && orden.estado!="TERMINADO") ||
+                    !FlujoDisenoPruebas.Transferir(orden,actor,"POR ENTREGAR"))return;
+                if(aplica)
                 {
-                    Entity.InfoTaller info = new Entity.InfoTaller();
-                    info.IdUsuarioLamina = IdLamina;
-                    info.IdUsuarioNegativo = IdNegativo;
-                    info.Fecha = DateTime.Now;
-                    info.IdUsuarioGuarda = UsuarioGuarda.id_usuario;
-                    dbContext.InfoTaller.Add(info);
-                    dbContext.SaveChanges();
+                    db.InfoTaller.Add(new Entity.InfoTaller{IdUsuarioLamina=idLamina,IdUsuarioNegativo=idNegativo,Fecha=DateTime.Now,IdUsuarioGuarda=actor.id_usuario});
+                    db.SaveChanges();
                 }
-
-                TrabajosPendientes = dbContext.Ordenes.Where(T => T.estado == "IMPRESION" || T.estado == "TERMINADO").ToList();
-                dgTrabajos.ItemsSource = TrabajosPendientes;
             }
+            FlujoDisenoPruebas.NotificarCambio();
+            Window_Loaded(this,new RoutedEventArgs());
         }
 
         private void btnCancelar_Click(object sender, RoutedEventArgs e)
