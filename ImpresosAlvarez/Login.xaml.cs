@@ -72,6 +72,7 @@ namespace ImpresosAlvarez
                         .ToList().Where(u => string.Equals(u.pass, clave, StringComparison.Ordinal)).Take(2).ToList();
                     if (coincidencias.Count != 1) return null;
                     var autenticado = coincidencias[0];
+                    autenticado.tipo = TipoDeSesion(autenticado.tipo);
                     autenticado.pass = null;
                     return autenticado;
                 }
@@ -94,14 +95,24 @@ namespace ImpresosAlvarez
             }
         }
 
+        internal static string TipoDeSesion(string tipo)
+        {
+            if (string.Equals(tipo?.Trim(), "ADMINISTRACION", StringComparison.OrdinalIgnoreCase))
+                return "ADMIN";
+            return tipo;
+        }
+
         internal static string ActorDeDiseno(Usuarios usuario)
         {
             if (ProduccionDesarrollo.EsJefe(usuario)) return ProduccionDesarrollo.Mele;
             if (!EntornoAprobado.Desarrollo)
             {
-                if (usuario?.tipo == "ADMIN")
-                    return !string.IsNullOrWhiteSpace(usuario.nombre) ? usuario.nombre : FlujoDisenoPruebas.Encargado;
-                return usuario?.tipo == "DISEÑO" && !string.IsNullOrWhiteSpace(usuario.nombre) ? usuario.nombre : null;
+                if (TipoDeSesion(usuario?.tipo) == "ADMIN")
+                    return FlujoDisenoPruebas.Encargado;
+                if (usuario?.tipo != "DISEÑO")
+                    return null;
+                return AccesosAreaDesarrollo.Personal("DISENO").SingleOrDefault(p => p.Id == usuario.id_usuario)?.Nombre
+                    ?? usuario.nombre;
             }
             if (usuario?.AreaAutenticada == "ADMIN") return FlujoDisenoPruebas.Encargado;
             if (usuario?.AreaAutenticada == "DISENO")

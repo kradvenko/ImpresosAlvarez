@@ -42,7 +42,9 @@ WHERE a.huella COLLATE Latin1_General_100_BIN2=@huella AND u.estado=N'ACTIVO';",
         {
             if(!EntornoAprobado.Desarrollo)
                 return AccesosAreaDesarrollo.Personal(area).Select(p=>new Persona{Id=p.Id,Nombre=p.Nombre})
-                    .Concat(AccesosAreaDesarrollo.Personal("MELE").Select(p=>new Persona{Id=p.Id,Nombre=p.Nombre,Supervisa=true})).ToList();
+                    .Concat(AccesosAreaDesarrollo.Personal("MELE").Select(p=>new Persona{Id=p.Id,Nombre=Mele,Supervisa=true}))
+                    .GroupBy(p => p.Nombre, StringComparer.OrdinalIgnoreCase)
+                    .Select(g => g.OrderByDescending(p => p.Supervisa).First()).ToList();
             if (AccesosAreaDesarrollo.Habilitado())
             {
                 var personal = AccesosAreaDesarrollo.Personal(area)
@@ -112,7 +114,9 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
 
         internal static bool Cambiar(Fila fila, string area, Usuarios actor, string accion, int? nuevo, string detalle, string maquina)
         {
-            if (fila?.Version == null || !PuedeOperar(actor, area) || !AccesosAreaDesarrollo.Vigente(actor)) return false;
+            bool incorporar = fila != null && fila.Version == null && area == "IMPRESION" &&
+                fila.Etapa == area && (accion == "Asignar" || accion == "Tomar");
+            if (fila == null || (fila.Version == null && !incorporar) || !PuedeOperar(actor, area) || !AccesosAreaDesarrollo.Vigente(actor)) return false;
             bool encargado = EsJefe(actor) || actor.tipo == "ADMIN";
             if ((accion == "Asignar" || accion == "Desasignar" || accion == "Reasignar" || accion == "Corregir") && !encargado)
                 throw new InvalidOperationException("La corrección de asignación requiere Jefatura de Producción o Administración.");
@@ -160,7 +164,8 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                     cmd.Transaction=tx;
                     cmd.Parameters.Add("@id",SqlDbType.Int).Value=fila.Id;
                     cmd.Parameters.Add("@area",SqlDbType.NVarChar,12).Value=area;
-                    cmd.Parameters.Add("@version",SqlDbType.Binary,8).Value=fila.Version;
+                    var version = incorporar ? FlujoDisenoPruebas.IncorporarAlAsignar(c, tx, fila.Id, area, actor.id_usuario) : fila.Version;
+                    cmd.Parameters.Add("@version",SqlDbType.Binary,8).Value=version;
                     cmd.Parameters.Add("@operarAsignada",SqlDbType.Bit).Value=operarAsignada;
                     cmd.Parameters.Add("@iniciarLibre",SqlDbType.Bit).Value=iniciarLibre;
                     cmd.Parameters.Add("@accion",SqlDbType.NVarChar,24).Value=accion;
@@ -178,7 +183,7 @@ INSERT dbo.EventosProduccionPruebas(id_orden,area,id_actor,accion,id_anterior,id
 SELECT @id,@area,@actor,@accion,anterior,nuevo,@detalle FROM @cambiadas;
 SELECT COUNT(*) FROM @cambiadas;";
                     bool ok=(int)cmd.ExecuteScalar()==1;
-                    tx.Commit();
+                    if (ok) tx.Commit();
                     return ok;
                 }
             }

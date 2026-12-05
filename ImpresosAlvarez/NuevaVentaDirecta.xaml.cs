@@ -177,7 +177,7 @@ namespace ImpresosAlvarez
             catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,"Venta Directa");}
         }
 
-        private static void AbrirNota(string folio) => ArchivosDePruebas.AbrirOrdenPdf(NotaVentaDesarrollo.Pdf(folio));
+        private static void AbrirNota(string folio) => PdfDeNota.Abrir(NotaVentaDesarrollo.Pdf(folio));
         private void btnCerrar_Click(object sender,RoutedEventArgs e) => Close();
         private void btnEliminar_Click(object sender,RoutedEventArgs e)
         {

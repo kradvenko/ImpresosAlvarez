@@ -68,6 +68,7 @@ namespace ImpresosAlvarez
         {
             foreach (var hija in OwnedWindows.Cast<Window>().ToArray())
                 if (!(hija is Login)) hija.Close();
+            if (usuario != null) usuario.tipo = Login.TipoDeSesion(usuario.tipo);
             CurrentUser = usuario;
             SetMainWindow();
         }
@@ -75,7 +76,7 @@ namespace ImpresosAlvarez
         public void SetMainWindow()
         {
             gAdministracion.Visibility = Visibility.Hidden;
-            switch (CurrentUser?.tipo)
+            switch (Login.TipoDeSesion(CurrentUser?.tipo))
             {
                 case "ADMIN":
                     btnRecepcion.Visibility = Visibility.Visible;

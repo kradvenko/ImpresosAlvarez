@@ -378,11 +378,12 @@ namespace ImpresosAlvarez
         public void ImprimirPDF()
         {
             var clientePdf = PdfDeNota.DesdeCliente(_clienteElegido, tbSolicita.Text);
-            string rutaPDF = PdfDeNota.Ruta(_NumeroNota, false);
+            string rutaPDF = PdfDeNota.Ruta(_NumeroNota);
             Document document = null;
 
             //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(rutaPDF));
-            PdfDocument pdf = new PdfDocument(new PdfWriter(rutaPDF));
+            string temporal = PdfDeNota.RutaTemporal(rutaPDF);
+            PdfDocument pdf = new PdfDocument(new PdfWriter(temporal));
             document = new Document(pdf, PageSize.LETTER.Rotate());
 
             document.SetMargins(10, 10, 10, 10);
@@ -783,6 +784,7 @@ namespace ImpresosAlvarez
 
             document.Close();
 
+            PdfDeNota.Publicar(temporal, rutaPDF);
             PdfDeNota.Abrir(rutaPDF);
 
             
@@ -910,15 +912,53 @@ namespace ImpresosAlvarez
                 .Select(parte => parte.Trim()));
         }
 
-        internal static string Ruta(string folio, bool reimpresion)
+        internal static string Ruta(string folio)
         {
-            const string carpeta = @"C:\Impresos\Cotizaciones";
-            if (string.IsNullOrWhiteSpace(folio) || folio.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+            string carpeta = ArchivosDePruebas.CarpetaNotas;
+            if (string.IsNullOrWhiteSpace(folio) || folio.Any(c => c < '0' || c > '9'))
                 throw new System.IO.IOException("El folio de la nota no es válido para generar el PDF.");
 
             System.IO.Directory.CreateDirectory(carpeta);
-            string prefijo = reimpresion ? "CotizacionReimpresion_" : "Cotizacion_";
-            return System.IO.Path.Combine(carpeta, prefijo + folio + ".pdf");
+            return System.IO.Path.Combine(carpeta, folio + ".pdf");
+        }
+
+        internal static bool SePuedeAbrir(string ruta)
+        {
+            if (!System.IO.File.Exists(ruta))
+                return false;
+            try
+            {
+                using (var pdf = new PdfDocument(new PdfReader(ruta)))
+                    return pdf.GetNumberOfPages() > 0;
+            }
+            catch (iText.Kernel.PdfException) { return false; }
+            catch (iText.IO.IOException) { return false; }
+        }
+
+        internal static string RutaTemporal(string ruta)
+        {
+            return ruta + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        }
+
+        internal static void Publicar(string temporal, string ruta)
+        {
+            if (SePuedeAbrir(ruta))
+            {
+                System.IO.File.Delete(temporal);
+                return;
+            }
+            if (System.IO.File.Exists(ruta))
+            {
+                string resguardo = ruta + ".invalido-" + Guid.NewGuid().ToString("N");
+                System.IO.File.Move(ruta, resguardo);
+                try { System.IO.File.Move(temporal, ruta); }
+                catch
+                {
+                    if (!System.IO.File.Exists(ruta)) System.IO.File.Move(resguardo, ruta);
+                    throw;
+                }
+            }
+            else System.IO.File.Move(temporal, ruta);
         }
 
         internal static void Abrir(string ruta)

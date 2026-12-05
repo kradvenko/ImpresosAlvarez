@@ -270,7 +270,8 @@ namespace ImpresosAlvarez
             bool activa = !supervision && !completa && !operando && seleccion?.Operativa == true && seleccion.Departamento == "DISEÑO";
             string estado = seleccion?.Estado;
             Asignado.IsEnabled = !supervision && Encargado;
-            Asignar.IsEnabled = activa && estado == "Pendiente" && (Encargado ? Asignado.SelectedItem != null : Asignado.Items.Contains(Actor));
+            bool incorporar = !supervision && !completa && !operando && seleccion != null && PendienteDeIncorporar(seleccion);
+            Asignar.IsEnabled = ((activa && estado == "Pendiente") || incorporar) && (Encargado ? Asignado.SelectedItem != null : Asignado.Items.Contains(Actor));
             bool cambiar = activa && Encargado && (estado == "Asignada" || estado == "En proceso");
             Reasignar.IsEnabled = cambiar && Asignado.SelectedItem is string nuevo && nuevo != seleccion.Responsable;
             Desasignar.IsEnabled = cambiar;

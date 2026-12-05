@@ -147,7 +147,9 @@ namespace ImpresosAlvarez
             Responsable.ToolTip = Encargado ? "Selecciona al responsable del folio." :
                 "Para asignar a otro colaborador, entra con Administración o Jefatura de Producción.";
             ToolTipService.SetShowOnDisabled(Responsable, true);
-            btnAsignar.IsEnabled=sinCerrar&&!asignado&&(Encargado?Responsable.SelectedValue is int:actor!=null);
+            bool incorporar = p != null && !operativo && p.Etapa == Area;
+            bool puedeTomar = actor != null && Responsable.Items.OfType<ProduccionDesarrollo.Persona>().Any(persona => persona.Id == actor.id_usuario);
+            btnAsignar.IsEnabled=(sinCerrar || incorporar)&&!asignado&&(Encargado?Responsable.SelectedValue is int:puedeTomar);
             btnAsignar.Content=Encargado?"Asignar":"Tomar";
             btnDesasignar.IsEnabled=sinCerrar&&asignado&&Encargado;
             btnReasignar.IsEnabled=sinCerrar&&asignado&&Encargado&&Responsable.SelectedValue is int destino&&destino!=p.ResponsableId;
@@ -217,7 +219,7 @@ namespace ImpresosAlvarez
         private void Ejecutar(string accion)
         {
             var fila=Elegida?.Operacion;
-            if(fila?.Version==null || !AutoridadVigente)return;
+            if(fila==null || (fila.Version==null && accion!="Asignar" && accion!="Tomar") || !AutoridadVigente)return;
             try
             {
                 if(!ProduccionDesarrollo.Cambiar(fila,Area,actor,accion,Responsable.SelectedValue as int?,Motivo.Text,Maquina.Text))

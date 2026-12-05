@@ -1233,6 +1233,13 @@ namespace ImpresosAlvarez
 
         public void ImprimirPDF(Notas NotaElegida, float totalAbonado)
         {
+            string rutaPDF = PdfDeNota.Ruta(NotaElegida.numero);
+            if (PdfDeNota.SePuedeAbrir(rutaPDF))
+            {
+                PdfDeNota.Abrir(rutaPDF);
+                return;
+            }
+
             PdfDeNota clientePdf;
             using (var dbContext = new ImpresosBDEntities())
             {
@@ -1240,11 +1247,11 @@ namespace ImpresosAlvarez
                     .FirstOrDefault(c => c.id_cliente == NotaElegida.id_cliente);
                 clientePdf = PdfDeNota.DesdeCliente(cliente, NotaElegida.solicita);
             }
-            string rutaPDF = PdfDeNota.Ruta(NotaElegida.numero, true);
             Document document = null;
 
             //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(rutaPDF));
-            PdfDocument pdf = new PdfDocument(new PdfWriter(rutaPDF));
+            string temporal = PdfDeNota.RutaTemporal(rutaPDF);
+            PdfDocument pdf = new PdfDocument(new PdfWriter(temporal));
             document = new Document(pdf, PageSize.LETTER.Rotate());
 
             document.SetMargins(10, 10, 10, 10);
@@ -1651,6 +1658,7 @@ namespace ImpresosAlvarez
 
             document.Close();
 
+            PdfDeNota.Publicar(temporal, rutaPDF);
             PdfDeNota.Abrir(rutaPDF);
 
             /*

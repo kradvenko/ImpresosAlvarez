@@ -161,13 +161,19 @@ END;",new SqlParameter("@v",idVenta),new SqlParameter("@id",p.id_insumo),new Sql
                     throw new InvalidOperationException("Este folio no corresponde a una venta directa de desarrollo.");
                 var cliente=db.Clientes.AsNoTracking().Single(c=>c.id_cliente==nota.id_cliente);
                 var partidas=db.DetalleNota.AsNoTracking().Where(p=>p.id_nota==nota.id_nota).ToList();
-                string ruta=ArchivosDePruebas.NuevoPdf("OrdenNotaVenta_",folio);
-                using(var pdf=new PdfDocument(new PdfWriter(ArchivosDePruebas.CrearPdf(ruta))))
+                string ruta = PdfDeNota.Ruta(folio);
+                if (PdfDeNota.SePuedeAbrir(ruta)) return ruta;
+                var datos = PdfDeNota.DesdeCliente(cliente, nota.solicita);
+                string temporal = PdfDeNota.RutaTemporal(ruta);
+                using(var pdf=new PdfDocument(new PdfWriter(temporal)))
                 using(var doc=new Document(pdf,PageSize.LETTER))
                 {
                     doc.Add(new Paragraph("IMPRESOS ÁLVAREZ · NOTA DE VENTA DIRECTA").SetBold().SetFontSize(16));
-                    doc.Add(new Paragraph("ENTORNO DE PRUEBAS · Folio "+folio+" · "+nota.fecha));
-                    doc.Add(new Paragraph(cliente.nombre));
+                    string prefijo = EntornoAprobado.EsAislado ? "ENTORNO DE PRUEBAS · " : "";
+                    doc.Add(new Paragraph(prefijo + "Folio " + folio + " · " + nota.fecha));
+                    doc.Add(new Paragraph(datos.Nombre));
+                    doc.Add(new Paragraph(datos.Direccion));
+                    doc.Add(new Paragraph(datos.Ciudad));
                     var tabla=new Table(iText.Layout.Properties.UnitValue.CreatePercentArray(new[]{10f,68f,22f})).UseAllAvailableWidth();
                     tabla.AddHeaderCell("Cant."); tabla.AddHeaderCell("Concepto"); tabla.AddHeaderCell("Importe");
                     foreach(var p in partidas)
@@ -179,6 +185,7 @@ END;",new SqlParameter("@v",idVenta),new SqlParameter("@id",p.id_insumo),new Sql
                     doc.Add(tabla);
                     doc.Add(new Paragraph("Total "+(nota.total??0).ToString("C2",FlujoDisenoPruebas.Cultura)).SetBold());
                 }
+                PdfDeNota.Publicar(temporal, ruta);
                 return ruta;
             }
         }
