@@ -518,230 +518,230 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
-            <Button x:Name="btnNuevaOrden" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnNuevaOrden_Click">
+            <Button x:Name="btnNuevaOrden" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnNuevaOrden_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/edit.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Nueva Orden" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/edit.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Nueva Orden" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnReimprimirOrden" Grid.Row="0" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnReimprimirOrden_Click">
+            <Button x:Name="btnReimprimirOrden" Grid.Row="0" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnReimprimirOrden_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/print.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Reimprimir Orden" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/print.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Reimprimir Orden" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnControlOrdenes" Grid.Row="0" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnControlOrdenes_Click">
+            <Button x:Name="btnControlOrdenes" Grid.Row="0" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnControlOrdenes_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/big-data.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Control de ordenes" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/big-data.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Control de ordenes" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
             
-            <Button x:Name="btnFacturaDigital" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnFacturaDigital_Click">
+            <Button x:Name="btnFacturaDigital" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnFacturaDigital_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/barcode-read.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Factura digital" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/barcode-read.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Factura digital" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnControlFacturas" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnControlFacturas_Click">
+            <Button x:Name="btnControlFacturas" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnControlFacturas_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/airplay.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Control facturas" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/airplay.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Control facturas" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnFacturasPendientesPago" Grid.Row="1" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnFacturasPendientesPago_Click">
+            <Button x:Name="btnFacturasPendientesPago" Grid.Row="1" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnFacturasPendientesPago_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/airplay.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Facturas Pendientes Pago" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/airplay.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Facturas Pendientes Pago" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
 
-            <Button x:Name="btnComplemento" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnComplemento_Click">
+            <Button x:Name="btnComplemento" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnComplemento_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/add-document.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Complementos" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/add-document.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Complementos" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnControlComplementos" Grid.Row="2" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnControlComplementos_Click">
+            <Button x:Name="btnControlComplementos" Grid.Row="2" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnControlComplementos_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="2*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/add-folder.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Control Complementos" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/add-folder.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Control Complementos" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
 
-            <Button x:Name="btnNotas" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnNotas_Click">
+            <Button x:Name="btnNotas" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnNotas_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/memo-pad.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Notas" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/memo-pad.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Notas" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
 
-            <Button x:Name="btnControlNotas" Grid.Row="3" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnControlNotas_Click">
+            <Button x:Name="btnControlNotas" Grid.Row="3" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnControlNotas_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/big-data.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Control Notas" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/big-data.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Control Notas" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
 
-            <Button x:Name="btnNotasPendientesPorPagar" Grid.Row="3" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnNotasPendientesPorPagar_Click">
+            <Button x:Name="btnNotasPendientesPorPagar" Grid.Row="3" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnNotasPendientesPorPagar_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/big-data.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Notas Pendientes Por Pagar" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/big-data.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Notas Pendientes Por Pagar" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
 
-            <Button x:Name="btnCalculadora" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnCalculadora_Click">
+            <Button x:Name="btnCalculadora" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnCalculadora_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/calculator.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Calculadora" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/calculator.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Calculadora" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnTrabajosEntregados" Grid.Row="4" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnTrabajosEntregados_Click">
+            <Button x:Name="btnTrabajosEntregados" Grid.Row="4" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnTrabajosEntregados_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/shipping-fast.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Trabajos Entregados" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/shipping-fast.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Trabajos Entregados" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnCorteDiario" Grid.Row="4" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnCorteDiario_Click">
+            <Button x:Name="btnCorteDiario" Grid.Row="4" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnCorteDiario_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="/Icons/coin.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Corte Diario" VerticalAlignment="Center"></Label>
+                    <Image Source="/Icons/coin.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Corte Diario" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
 
-            <!--<Button x:Name="btnServiciosProductos" Grid.Row="4" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Control Servicios y Productos" Click="btnServiciosProductos_Click"></Button>-->
+            <!--<Button x:Name="btnServiciosProductos" Grid.Row="4" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Control Servicios y Productos" Click="btnServiciosProductos_Click"></Button>-->
 
-            <Button x:Name="btnSeguimiento" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnSeguimiento_Click">
+            <Button x:Name="btnSeguimiento" Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnSeguimiento_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="2*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/order-food-online.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Seguimiento de ordenes" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/order-food-online.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Seguimiento de ordenes" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnClientes" Grid.Row="5" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnClientes_Click">
+            <Button x:Name="btnClientes" Grid.Row="5" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnClientes_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/address-book.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Control clientes" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/address-book.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Control clientes" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnClientesSinOrdenes" Grid.Row="5" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnClientesSinOrdenes_Click">
+            <Button x:Name="btnClientesSinOrdenes" Grid.Row="5" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnClientesSinOrdenes_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="Icons/address-book.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Clientes sin ordenes" VerticalAlignment="Center"></Label>
+                    <Image Source="Icons/address-book.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Clientes sin ordenes" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
 
-            <Button x:Name="btnVentaDirecta" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnVentaDirecta_Click">
+            <Button x:Name="btnVentaDirecta" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnVentaDirecta_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="2*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="/Icons/memo-pad.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Venta Directa" VerticalAlignment="Center"></Label>
+                    <Image Source="/Icons/memo-pad.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Venta Directa" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
 
-            <Button x:Name="btnReporteVentasDirectas" Grid.Row="6" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Click="btnReporteVentasDirectas_Click">
+            <Button x:Name="btnReporteVentasDirectas" Grid.Row="6" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Click="btnReporteVentasDirectas_Click">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"></ColumnDefinition>
+                        <ColumnDefinition Width="Auto"></ColumnDefinition>
                         <ColumnDefinition Width="2*"></ColumnDefinition>
                     </Grid.ColumnDefinitions>
 
-                    <Image Source="/Icons/memo-pad.png" Grid.Column="0" MaxHeight="40"></Image>
-                    <Label Grid.Column="1" Content="Reporte Ventas Directas" VerticalAlignment="Center"></Label>
+                    <Image Source="/Icons/memo-pad.png" Grid.Column="0" MaxHeight="40" Width="34" Margin="4,0,8,0"></Image>
+                    <TextBlock Grid.Column="1" Text="Reporte Ventas Directas" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,2,5,2" />
                 </Grid>
             </Button>
-            <Button x:Name="btnTablerosAreas" Grid.Row="6" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Tableros de Áreas" Click="btnTablerosAreas_Click"/>
+            <Button x:Name="btnTablerosAreas" Grid.Row="6" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Tableros de Áreas" Click="btnTablerosAreas_Click"/>
 
-            <Button x:Name="btnFacturasSinPagar" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Facturas sin pagar" Click="btnCobranzaPendiente_Click"/>
-            <Button x:Name="btnNotasSinPagar" Grid.Row="7" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Notas sin pagar" Click="btnCobranzaPendiente_Click"/>
+            <Button x:Name="btnFacturasSinPagar" Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Facturas sin pagar" Click="btnCobranzaPendiente_Click"/>
+            <Button x:Name="btnNotasSinPagar" Grid.Row="7" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Notas sin pagar" Click="btnCobranzaPendiente_Click"/>
 
         </Grid>
 
@@ -767,10 +767,10 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
-            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Operación de Impresión" Tag="IMPRESION" Click="btnOperacionEtapa_Click"/>
-            <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Recibir material" Tag="Entrada" Click="btnMateriales_Click"/>
-            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
-            <Button x:Name="btnTrabajosEnImpresion" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Trabajos en Impresión" Click="btnTrabajosEnImpresion_Click"></Button>
+            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Operación de Impresión" Tag="IMPRESION" Click="btnOperacionEtapa_Click"/>
+            <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Recibir material" Tag="Entrada" Click="btnMateriales_Click"/>
+            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
+            <Button x:Name="btnTrabajosEnImpresion" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Trabajos en Impresión" Click="btnTrabajosEnImpresion_Click"></Button>
         </Grid>
 
         <Grid x:Name="gTerminado" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" Margin="5" Visibility="Hidden">
@@ -795,10 +795,10 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
-            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Operación de Terminado" Tag="TERMINADO" Click="btnOperacionEtapa_Click"/>
-            <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Recibir material" Tag="Entrada" Click="btnMateriales_Click"/>
-            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
-            <Button x:Name="btnTrabajosEnTerminado" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Trabajos en Terminado" Click="btnTrabajosEnTerminado_Click"></Button>
+            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Operación de Terminado" Tag="TERMINADO" Click="btnOperacionEtapa_Click"/>
+            <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Recibir material" Tag="Entrada" Click="btnMateriales_Click"/>
+            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
+            <Button x:Name="btnTrabajosEnTerminado" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Trabajos en Terminado" Click="btnTrabajosEnTerminado_Click"></Button>
         </Grid>
 
         <Grid x:Name="gDiseno" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" Margin="5" Visibility="Hidden">
@@ -823,8 +823,8 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
-            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
-            <Button x:Name="btnDisenoPendientes" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Operación de Diseño" Click="btnDisenoPendientes_Click"></Button>
+            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
+            <Button x:Name="btnDisenoPendientes" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Operación de Diseño" Click="btnDisenoPendientes_Click"></Button>
         </Grid>
 
         <Grid x:Name="gInventario" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" Margin="5" Visibility="Hidden">
@@ -849,13 +849,13 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
-            <Button x:Name="btnExistencias" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" Content="Existencias" Click="btnExistencias_Click"></Button>
-            <Button x:Name="btnEntradas" Grid.Row="0" Grid.Column="2" Style="{StaticResource btnInterfaz01}" Content="Entradas" Click="btnEntradas_Click"></Button>
-            <Button x:Name="btnSalidas" Grid.Row="0" Grid.Column="3" Style="{StaticResource btnInterfaz01}" Content="Salidas" Click="btnSalidas_Click"></Button>
-            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Registrar entrada" Tag="Entrada" Click="btnMateriales_Click"/>
-            <Button Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Salidas, merma y devolución" Tag="Movimiento" Click="btnMateriales_Click"/>
-            <Button Grid.Row="1" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Ajuste de conteo" Tag="Conteo" Click="btnMateriales_Click"/>
-            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Materiales por pedir" Tag="Compras" Click="btnMateriales_Click"/>
+            <Button x:Name="btnExistencias" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Existencias" Click="btnExistencias_Click"></Button>
+            <Button x:Name="btnEntradas" Grid.Row="0" Grid.Column="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Entradas" Click="btnEntradas_Click"></Button>
+            <Button x:Name="btnSalidas" Grid.Row="0" Grid.Column="3" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Salidas" Click="btnSalidas_Click"></Button>
+            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Registrar entrada" Tag="Entrada" Click="btnMateriales_Click"/>
+            <Button Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Salidas, merma y devolución" Tag="Movimiento" Click="btnMateriales_Click"/>
+            <Button Grid.Row="1" Grid.Column="5" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Ajuste de conteo" Tag="Conteo" Click="btnMateriales_Click"/>
+            <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Materiales por pedir" Tag="Compras" Click="btnMateriales_Click"/>
         </Grid>
 
         <Grid x:Name="gAdministracion" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" Margin="5" Visibility="Hidden">
@@ -880,10 +880,10 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
-            <Button x:Name="btnControlFinanciero" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Control Financiero" Click="btnControlFinanciero_Click"/>
-            <Button x:Name="btnControlUsuarios" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" Content="Usuarios" Click="btnControlUsuarios_Click"></Button>
+            <Button x:Name="btnControlFinanciero" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Control Financiero" Click="btnControlFinanciero_Click"/>
+            <Button x:Name="btnControlUsuarios" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Usuarios" Click="btnControlUsuarios_Click"></Button>
 
-            <Button x:Name="btnOrdenesSinFactura" Grid.Row="0" Grid.Column="3" Style="{StaticResource btnInterfaz01}" Content="Ordenes sin factura" Click="btnOrdenesSinFactura_Click"></Button>
+            <Button x:Name="btnOrdenesSinFactura" Grid.Row="0" Grid.Column="3" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Ordenes sin factura" Click="btnOrdenesSinFactura_Click"></Button>
 
         </Grid>
 

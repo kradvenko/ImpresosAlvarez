@@ -241,7 +241,8 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
 
         internal static bool Cambiar(OrdenTablero orden, string actor, string accion, string nuevo, string motivo, int? usuario)
         {
-            if (orden == null || !orden.Operativa)
+            bool incorporar = orden?.Operativa == false && orden.Departamento == "DISEÑO" && accion == "Asignar";
+            if (orden == null || (!orden.Operativa && !incorporar))
                 throw new InvalidOperationException("Selecciona una orden habilitada en el flujo operativo.");
             string registroActor=actor;
             if(!EntornoAprobado.Desarrollo)
@@ -250,7 +251,7 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
                 {
                     var original=db.Usuarios.AsNoTracking().SingleOrDefault(u=>u.id_usuario==usuario&&u.estado=="ACTIVO");
                     if(original==null || (accion=="Enviar"
-                        ? original.tipo!="RECEPCION"&&original.tipo!="ADMIN"
+                        ? original.tipo!="RECEPCION"&&Login.TipoDeSesion(original.tipo)!="ADMIN"
                         : !string.Equals(Login.ActorDeDiseno(original),actor,StringComparison.Ordinal)))
                         throw new InvalidOperationException("El usuario no está autorizado para esta operación.");
                     registroActor=original.nombre;
@@ -326,7 +327,9 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
                 {
                     cmd.Transaction = tx;
                     cmd.Parameters.AddWithValue("@id", orden.Id);
-                    cmd.Parameters.Add("@version", SqlDbType.Binary, 8).Value = orden.Version;
+                    if (incorporar && !usuario.HasValue) throw new InvalidOperationException("Identidad requerida para incorporar el folio.");
+                    var version = incorporar ? IncorporarAlAsignar(c, tx, orden.Id, "DISEÑO", usuario.Value) : orden.Version;
+                    cmd.Parameters.Add("@version", SqlDbType.Binary, 8).Value = version;
                     cmd.Parameters.AddWithValue("@actor", actor);
                     cmd.Parameters.Add("@registroActor",SqlDbType.NVarChar,80).Value=registroActor;
                     cmd.Parameters.AddWithValue("@departamento", accion == "Enviar" ? "RECEPCION" : "DISEÑO");
@@ -367,12 +370,65 @@ FROM @cambiadas c JOIN dbo.Ordenes o ON o.id_orden=c.id_orden;
 IF @accion=N'Enviar' AND EXISTS(SELECT 1 FROM @cambiadas)
     UPDATE dbo.Ordenes SET estado=N'DISEÑO',inicio_diseno=@fecha WHERE id_orden=@id;
 IF @accion=N'Iniciar' AND EXISTS(SELECT 1 FROM @cambiadas)
-    UPDATE b SET fecha_inicio=@fecha FROM dbo.Bitacora b JOIN dbo.FlujoDisenoPruebas f ON f.id_bitacora=b.id_bitacora WHERE f.id_orden=@id;
+    UPDATE b SET fecha_inicio=@fecha FROM dbo.Bitacora b JOIN dbo.FlujoDisenoPruebas f ON f.id_bitacora=b.id_bitacora
+    WHERE f.id_orden=@id AND NULLIF(LTRIM(RTRIM(b.fecha_inicio)),N'') IS NULL;
 SELECT COUNT(*) FROM @cambiadas;";
                     bool aceptado = (int)cmd.ExecuteScalar() == 1;
-                    tx.Commit();
+                    if (aceptado) tx.Commit();
                     return aceptado;
                 }
+            }
+        }
+
+        internal static byte[] IncorporarAlAsignar(SqlConnection conexion, SqlTransaction tx, int id, string etapa, int actor)
+        {
+            using (var cmd = conexion.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.Parameters.Add("@id", SqlDbType.Int).Value = id;
+                cmd.Parameters.Add("@etapa", SqlDbType.NVarChar, 12).Value = etapa;
+                cmd.Parameters.Add("@actor", SqlDbType.Int).Value = actor;
+                cmd.CommandText = @"
+DECLARE @area nvarchar(12), @bitacora int, @nombre nvarchar(80);
+SELECT @area=CASE WHEN UPPER(LTRIM(RTRIM(tipo_orden)))=N'LONA/VINIL' THEN N'Plotter' ELSE N'Diseño' END
+FROM dbo.Ordenes WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND estado=@etapa;
+SELECT @nombre=nombre FROM dbo.Usuarios WITH(HOLDLOCK) WHERE id_usuario=@actor AND estado=N'ACTIVO';
+IF @area IS NULL OR @nombre IS NULL OR NOT (@etapa IN(N'DISEÑO',N'IMPRESION'))
+ OR EXISTS(SELECT 1 FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id)
+ THROW 51031,N'El folio ya no está activo o el colaborador no tiene acceso vigente.',1;
+IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id))
+ OR (@etapa=N'IMPRESION' AND EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@etapa))
+ THROW 51032,N'El folio ya fue incorporado. Actualiza la lista antes de asignarlo.',1;
+IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.Disenos WITH(HOLDLOCK) WHERE id_orden=@id AND
+ (NULLIF(LTRIM(RTRIM(fecha_inicio)),N'') IS NOT NULL OR NULLIF(LTRIM(RTRIM(fecha_fin)),N'') IS NOT NULL)))
+ OR (@etapa=N'IMPRESION' AND EXISTS(SELECT 1 FROM dbo.Impresion WITH(HOLDLOCK) WHERE id_orden=@id AND
+ (NULLIF(LTRIM(RTRIM(fecha_inicio)),N'') IS NOT NULL OR NULLIF(LTRIM(RTRIM(fecha_fin)),N'') IS NOT NULL)))
+ THROW 51033,N'El folio tiene tiempos anteriores en esta etapa. Conserva su operación original hasta revisar esa etapa.',1;
+
+IF NOT EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id)
+BEGIN
+ SELECT TOP(1) @bitacora=id_bitacora FROM dbo.Bitacora WITH(HOLDLOCK) WHERE id_orden=@id ORDER BY id_bitacora DESC;
+ IF @bitacora IS NULL
+ BEGIN
+   INSERT dbo.Bitacora(id_orden) VALUES(@id);
+   SET @bitacora=CONVERT(int,SCOPE_IDENTITY());
+ END;
+ INSERT dbo.FlujoDisenoPruebas(id_orden,id_bitacora,area,estado)
+ VALUES(@id,@bitacora,@area,CASE WHEN @etapa=N'DISEÑO' THEN N'Pendiente' ELSE N'Recepción' END);
+END;
+IF @etapa=N'DISEÑO'
+BEGIN
+ INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,id_usuario)
+ VALUES(@id,SYSUTCDATETIME(),@nombre,N'Incorporar',@actor);
+ SELECT CONVERT(binary(8),version_fila) FROM dbo.FlujoDisenoPruebas WHERE id_orden=@id;
+END
+ELSE
+BEGIN
+ INSERT dbo.TrabajoProduccionPruebas(id_orden,area,origen,ingreso_utc) VALUES(@id,@etapa,N'INCORPORACION',SYSUTCDATETIME());
+ INSERT dbo.EventosProduccionPruebas(id_orden,area,id_actor,accion) VALUES(@id,@etapa,@actor,N'Incorporar');
+ SELECT CONVERT(binary(8),version_fila) FROM dbo.TrabajoProduccionPruebas WHERE id_orden=@id AND area=@etapa;
+END;";
+                return (byte[])cmd.ExecuteScalar();
             }
         }
 

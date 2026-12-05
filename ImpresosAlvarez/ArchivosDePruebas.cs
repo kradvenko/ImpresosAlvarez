@@ -32,6 +32,19 @@ namespace ImpresosAlvarez
         }
 
         private static string Prefijo=>EntornoAprobado.Desarrollo?"PRUEBA_":"";
+        internal static string CarpetaNotas
+        {
+            get
+            {
+                if (!EntornoAprobado.EsAislado) return @"C:\Impresos\Cotizaciones";
+                var carpeta = new DirectoryInfo(Path.Combine(CarpetaPdf, "Cotizaciones"));
+                if (!EsDiscoLocal(carpeta))
+                    throw new IOException("Las notas de prueba requieren un disco local.");
+                RevisarRuta(carpeta);
+                return carpeta.FullName;
+            }
+        }
+
         internal static string NuevoPdf(string prefijo, object folio)
         {
             string nombre = Regex.Replace(prefijo + Convert.ToString(folio), @"[^a-zA-Z0-9_-]", "_");

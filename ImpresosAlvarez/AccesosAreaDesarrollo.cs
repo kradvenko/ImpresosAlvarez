@@ -96,6 +96,27 @@ namespace ImpresosAlvarez
                 {
                     var usuarios=original.Usuarios.AsNoTracking().Where(u=>u.estado=="ACTIVO")
                         .Select(u=>new{u.id_usuario,u.nombre,u.tipo}).ToList();
+                    var nombres = area == "DISENO" ? FlujoDisenoPruebas.Disenadores :
+                        area == "IMPRESION" ? new[] { "Esmeralda", "Mele", "Héctor", "Miriam", "Alejandra" } :
+                        area == "MELE" ? new[] { "Mele" } : null;
+                    if (nombres != null)
+                    {
+                        var personal = new List<Persona>();
+                        foreach (string alias in nombres)
+                        {
+                            string valor = EntornoAprobado.Ajuste("Entorno.Colaborador." + area + "." + alias);
+                            var autorizados = usuarios.Where(u => PerfilNativo(u.tipo, area) &&
+                                !string.IsNullOrWhiteSpace(u.nombre) && !string.Equals(u.nombre.Trim(), "DISEÑO", StringComparison.OrdinalIgnoreCase) &&
+                                !string.Equals(u.nombre.Trim(), "impresion", StringComparison.OrdinalIgnoreCase)).ToList();
+                            var candidatos = string.IsNullOrWhiteSpace(valor)
+                                ? autorizados.Where(u => CoincideAlias(u.nombre, alias)).Take(2).ToList()
+                                : int.TryParse(valor, out int id) ? autorizados.Where(u => u.id_usuario == id).Take(2).ToList()
+                                : autorizados.Take(0).ToList();
+                            if (candidatos.Count == 1 && !personal.Any(p => p.Id == candidatos[0].id_usuario))
+                                personal.Add(new Persona { Id = candidatos[0].id_usuario, Nombre = alias });
+                        }
+                        return personal;
+                    }
                     return usuarios.Where(u=>PerfilNativo(u.tipo,area)&&!string.IsNullOrWhiteSpace(u.nombre))
                         .OrderBy(u=>u.nombre).Select(u=>new Persona{Id=u.id_usuario,Nombre=u.nombre}).ToList();
                 }
@@ -105,6 +126,14 @@ namespace ImpresosAlvarez
 SELECT p.id_usuario AS Id,p.alias AS Nombre FROM dbo.PersonaAreaPruebas p JOIN dbo.Usuarios u ON u.id_usuario=p.id_usuario
 JOIN dbo.PermisoAreaPruebas a ON a.id_usuario=p.id_usuario WHERE a.area=@p0 AND a.habilitado=1 AND u.estado=N'ACTIVO'
 ORDER BY p.alias;", area).ToList();
+        }
+
+        private static bool CoincideAlias(string nombre, string alias)
+        {
+            var comparador = FlujoDisenoPruebas.Cultura.CompareInfo;
+            return nombre.Split(new[] { ' ', '-', '.', ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Any(parte => comparador.Compare(parte, alias,
+                    System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) == 0);
         }
 
         private static Usuarios CrearSesion(string area, Persona persona)
@@ -119,7 +148,12 @@ ORDER BY p.alias;", area).ToList();
             if(!EntornoAprobado.Desarrollo)
             {
                 using(var db=new ImpresosBDEntities())
-                    return db.Usuarios.AsNoTracking().Any(u=>u.id_usuario==actor.id_usuario&&u.estado=="ACTIVO"&&u.tipo==actor.tipo);
+                {
+                    var tipoVigente = db.Usuarios.AsNoTracking()
+                        .Where(u => u.id_usuario == actor.id_usuario && u.estado == "ACTIVO")
+                        .Select(u => u.tipo).SingleOrDefault();
+                    return tipoVigente != null && Login.TipoDeSesion(tipoVigente) == Login.TipoDeSesion(actor.tipo);
+                }
             }
             if (actor.AreaAutenticada == null) return !Habilitado();
             return Personal(actor.AreaAutenticada).Any(p => p.Id == actor.id_usuario);
