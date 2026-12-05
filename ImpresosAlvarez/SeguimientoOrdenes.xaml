@@ -1,4 +1,4 @@
-﻿<Window x:Class="ImpresosAlvarez.SeguimientoOrdenes"
+<Window x:Class="ImpresosAlvarez.SeguimientoOrdenes"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -7,6 +7,11 @@
         xmlns:local="clr-namespace:ImpresosAlvarez"
         mc:Ignorable="d"
         Title="Seguimiento de Ordenes" Height="768" Width="1024" WindowStartupLocation="CenterScreen" Loaded="Window_Loaded" WindowState="Maximized">
+    <Window.Resources>
+        <Style x:Key="TextoHistorial" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Window.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="0.4*"></ColumnDefinition>
@@ -30,13 +35,13 @@
                 <RowDefinition Height="0.2*"></RowDefinition>
             </Grid.RowDefinitions>
 
-            <ComboBox x:Name="cbAreas" Grid.Column="0" Grid.Row="0" Style="{StaticResource ComboBoxFlatStyle}" SelectionChanged="cbAreas_SelectionChanged" SelectedValuePath="Content">
-                <ComboBoxItem>RECEPCION</ComboBoxItem>
-                <ComboBoxItem>DISEÑO</ComboBoxItem>
-                <ComboBoxItem>IMPRESION</ComboBoxItem>
-                <ComboBoxItem>TERMINADO</ComboBoxItem>
-                <ComboBoxItem>POR ENTREGAR</ComboBoxItem>
-                <ComboBoxItem>ENTREGADO</ComboBoxItem>
+            <ComboBox x:Name="cbAreas" Grid.Column="0" Grid.Row="0" Style="{StaticResource ComboBoxFlatStyle}" SelectionChanged="cbAreas_SelectionChanged" SelectedValuePath="Tag">
+                <ComboBoxItem Tag="RECEPCION">Recepción</ComboBoxItem>
+                <ComboBoxItem Tag="DISEÑO">Diseño gráfico y Plotter</ComboBoxItem>
+                <ComboBoxItem Tag="IMPRESION">Taller / Impresión</ComboBoxItem>
+                <ComboBoxItem Tag="TERMINADO">Terminado</ComboBoxItem>
+                <ComboBoxItem Tag="POR ENTREGAR">Por entregar</ComboBoxItem>
+                <ComboBoxItem Tag="ENTREGADO">Entregado</ComboBoxItem>
             </ComboBox>
 
             <Syncfusion:SfTextBoxExt Grid.Column="0" Grid.Row="1" Margin="2" x:Name="tbClientes" MaxHeight="40"
@@ -55,6 +60,8 @@
                 </Syncfusion:SfTextBoxExt.AutoCompleteItemTemplate>
             </Syncfusion:SfTextBoxExt>
 
+            <Button Grid.Column="1" Grid.Row="2" x:Name="btnTipoDiseno" Click="TipoDiseno_Click"
+                    Content="Tipo de diseño" Margin="3" IsEnabled="False"/>
             <TextBox x:Name="tbNumeroOrden" Grid.Column="0" Grid.Row="2" Style="{StaticResource TextBox01}" KeyUp="tbNumeroOrden_KeyUp"></TextBox>
 
             <DataGrid x:Name="dgOrdenes" Grid.Column="0" Grid.Row="3" Grid.ColumnSpan="2" AutoGenerateColumns="False" IsReadOnly="True" SelectionChanged="dgOrdenes_SelectionChanged">
@@ -120,7 +127,7 @@
             </DataGrid>
         </Grid>        
 
-        <Grid Grid.Column="1" Grid.Row="0" Margin="5">
+        <Grid x:Name="FichaNormal" Grid.Column="1" Grid.Row="0" Margin="5">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"></ColumnDefinition>
             </Grid.ColumnDefinitions>
@@ -378,6 +385,11 @@
             </Grid>
         </Grid>
 
+        <ScrollViewer x:Name="FichaLona" Grid.Column="1" Grid.Row="0" Margin="5" Visibility="Collapsed"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="DatosLona" Margin="8,4,8,4"/>
+        </ScrollViewer>
+
         <Grid Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"></ColumnDefinition>
@@ -404,42 +416,47 @@
             <Label Grid.Column="0" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Diseño</Label>
             <Button x:Name="btnEnviarDiseno" Grid.Column="1" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarDiseno_Click">Enviar</Button>
             <Image x:Name="imgDiseno" Source="Icons/star.png" Grid.Column="2" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgDiseno" Grid.Column="0" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">                
+            <DataGrid x:Name="dgDiseno" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="0" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>                    
-                    <DataGridTextColumn Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
-                    <DataGridTextColumn Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
-                    <DataGridTextColumn Header="Fecha Fin" Binding="{Binding Path=FechaFin}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Fin" Binding="{Binding Path=FechaFin}" Width="*"></DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
 
             <Label Grid.Column="3" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Impresión</Label>
-            <Button x:Name="btnEnviarImpresion" Grid.Column="4" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarImpresion_Click">Enviar</Button>
+            <Button x:Name="btnEnviarImpresion" ToolTip="Enviar a Taller / Impresión" Grid.Column="4" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarImpresion_Click">Enviar</Button>
             <Image x:Name="imgImpresion" Source="Icons/star.png" Grid.Column="5" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgImpresion" Grid.Column="3" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid x:Name="dgImpresion" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="3" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
-                    <DataGridTextColumn Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
-                    <DataGridTextColumn Header="Fecha Fin" Binding="{Binding Path=FechaFin}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Fin" Binding="{Binding Path=FechaFin}" Width="*"></DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
 
             <Label Grid.Column="6" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Terminado</Label>
             <Button x:Name="btnEnviarTerminado" Grid.Column="7" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarTerminado_Click">Enviar</Button>
             <Image x:Name="imgTerminado" Source="Icons/star.png" Grid.Column="8" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgTerminado" Grid.Column="6" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid x:Name="dgTerminado" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="6" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
-                    <DataGridTextColumn Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
-                    <DataGridTextColumn Header="Fecha Fin" Binding="{Binding Path=FechaFin}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Fin" Binding="{Binding Path=FechaFin}" Width="*"></DataGridTextColumn>
                 </DataGrid.Columns>
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="ToolTip" Value="{Binding Texto}"/>
+                    </Style>
+                </DataGrid.RowStyle>
             </DataGrid>
 
             <Label Grid.Column="9" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Por entregar</Label>
             <Button x:Name="btnEnviarPorEntregar" Grid.Column="10" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarPorEntregar_Click">Enviar</Button>
             <Image x:Name="imgPorEntregar" Source="Icons/star.png" Grid.Column="11" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgPorEntregar" Grid.Column="9" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid x:Name="dgPorEntregar" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="9" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>                    
-                    <DataGridTextColumn Header="Fecha" Binding="{Binding Path=inicio_por_entregar}" Width="*"></DataGridTextColumn>                    
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha" Binding="{Binding Path=Fecha}" Width="*"></DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
 
@@ -448,10 +465,10 @@
             <Label Grid.Column="12" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Entrega</Label>
             <Button x:Name="btnEnviarEntrega" Grid.Column="13" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarEntrega_Click">Enviar</Button>
             <Image x:Name="imgEntrega" Source="Icons/star.png" Grid.Column="14" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgEntrega" Grid.Column="12" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid x:Name="dgEntrega" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="12" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
-                    <DataGridTextColumn Header="Fecha" Binding="{Binding Path=Fecha}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha" Binding="{Binding Path=Fecha}" Width="*"></DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
 

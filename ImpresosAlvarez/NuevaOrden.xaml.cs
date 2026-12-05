@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -38,6 +38,7 @@ namespace ImpresosAlvarez
         Clientes ClienteElegido;
 
         public String RutaOrden;
+        internal Usuarios UsuarioRecepcion { get; set; }
         public NuevaOrden()
         {
             InitializeComponent();
@@ -47,52 +48,104 @@ namespace ImpresosAlvarez
         {
             if (ClienteElegido != null)
             {
-                OrdenesAnteriores ant = new OrdenesAnteriores(ClienteElegido, this);
+                OrdenesAnteriores ant = new OrdenesAnteriores(ClienteElegido, this) { Owner = this };
                 ant.ShowDialog();
             }
         }
 
         private void tbClientes_SelectedItemChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            if (tbClientes.SelectedItem != null)
+            var cliente = tbClientes.SelectedItem as Clientes;
+            if (cliente?.id_cliente == ClienteElegido?.id_cliente) return;
+            ClienteElegido = cliente;
+            tbTelefono.Text = cliente?.telefono1 ?? cliente?.telefono2 ?? "";
+            tbSolicita.Text = cliente?.contacto ?? "";
+            tbCorreoLona.Clear();
+            if (cliente != null)
             {
-                ClienteElegido = (Clientes)tbClientes.SelectedItem;
-                tbTelefono.Text = ClienteElegido.telefono1;
+                using (var db = new ImpresosBDEntities())
+                {
+                    var correos = db.Correos.Where(c => c.id_cliente == cliente.id_cliente && c.correo != null && c.correo.Trim() != "")
+                        .Select(c => c.correo.Trim()).Distinct().Take(2).ToList();
+                    if (correos.Count == 1) tbCorreoLona.Text = correos[0];
+                }
             }
+            tbOrdenAnterior.Clear();
+            dtpFechaNegativo.SelectedDate = null;
+            RutaOrden = null;
         }
 
         private void btnGuardar_Click(object sender, RoutedEventArgs e)
         {
-            String TipoOrden = cbTipoOrden.Text;
-            if (MessageBox.Show("¿Desea guardar la orden de TIPO " + TipoOrden + "?", "ATENCION", MessageBoxButton.YesNo) == MessageBoxResult.No)
+            btnGuardar.IsEnabled = false;
+            try
             {
-                return;
+                if (GuardarOrden(true).HasValue) DialogResult = true;
+            }
+            finally { btnGuardar.IsEnabled = true; }
+        }
+
+        internal int? GuardarOrden(bool confirmar)
+        {
+            if(!EntornoAprobado.Desarrollo && (UsuarioRecepcion==null||
+                (UsuarioRecepcion.tipo!="RECEPCION"&&UsuarioRecepcion.tipo!="ADMIN")||
+                !AccesosAreaDesarrollo.Vigente(UsuarioRecepcion)))return null;
+            if (ClienteElegido == null ||
+                !dtpFecha.SelectedDate.HasValue || !dtpEntregaPrueba.SelectedDate.HasValue)
+            {
+                MessageBox.Show("Selecciona un cliente registrado e indica las fechas de solicitud y entrega.");
+                return null;
+            }
+
+            string recibe = tbRecibe.Text.Trim();
+            if (recibe.Length == 0 || recibe.Length > 50)
+            {
+                MessageBox.Show("Indica quién recibió el pedido (hasta 50 caracteres).", "ENTORNO DE PRUEBAS");
+                tbRecibe.Focus();
+                return null;
+            }
+
+            string TipoOrden = cbTipoOrden.Text;
+            if (TipoOrden != "NORMAL" && TipoOrden != "LONA/VINIL") return null;
+            string tipoDiseno = cbTipoDiseno.SelectedItem as string;
+            if (!ClasificacionDiseno.EsValida(tipoDiseno))
+            {
+                MessageBox.Show("Selecciona el Tipo de diseño antes de guardar.", "Nueva orden");
+                cbTipoDiseno.Focus();
+                return null;
+            }
+            var trabajo = TipoOrden == "LONA/VINIL" ? tbNombreTrabajoLona : tbNombreTrabajo;
+            var cantidad = TipoOrden == "LONA/VINIL" ? tbCantidadLona : tbCantidad;
+
+            if (!int.TryParse(cantidad.Text, out var cantidadValida) || cantidadValida < 1)
+            {
+                MessageBox.Show("La cantidad debe ser un entero mayor que cero.");
+                cantidad.Focus();
+                return null;
+            }
+
+            if (confirmar && MessageBox.Show("¿Desea guardar la orden de TIPO " + TipoOrden + "?", "ATENCION", MessageBoxButton.YesNo) != MessageBoxResult.Yes)
+            {
+                return null;
             }
             
-            //ImprimirPDF("46711", "LONA/VINIL");
-            //return;
+
+            //return null;
             
 
-            if (tbNombreTrabajo.Text.Length == 0)
+            if (string.IsNullOrWhiteSpace(trabajo.Text))
             {
                 MessageBox.Show("No ha ingresado el nombre del trabajo.");
-                tbNombreTrabajo.Focus();
-                return;
+                trabajo.Focus();
+                return null;
             }
-
-            if (tbCantidad.Text.Length == 0)
-            {
-                MessageBox.Show("No ha ingresado una cantidad.");
-                tbCantidad.Focus();
-                return;
-            } 
 
             if (tbCotizacion.Text.Length == 0)
             {
                 /*
                 MessageBox.Show("No ha ingresado la cotización.");
                 tbCotizacion.Focus();
-                return;
+                return null;
                 */
                 tbCotizacion.Text = "0";
             }
@@ -102,7 +155,7 @@ namespace ImpresosAlvarez
                 /*
                 MessageBox.Show("No ha ingresado el anticipo.");
                 tbAnticipo.Focus();
-                return;
+                return null;
                 */
                 tbAnticipo.Text = "0";
             }
@@ -111,7 +164,7 @@ namespace ImpresosAlvarez
             {
                 MessageBox.Show("No ha ingresado el costo anterior.");
                 tbCostoAnterior.Focus();
-                return;
+                return null;
             }
 
             if (cbConFolio.Text == "SI")
@@ -120,16 +173,17 @@ namespace ImpresosAlvarez
                 {
                     MessageBox.Show("No ha escrito el folio inicial.");
                     tbDelNumero.Focus();
-                    return;
+                    return null;
                 }
                 if (tbAlNumero.Text.Length == 0)
                 {
                     MessageBox.Show("No ha escrito el folio final.");
                     tbAlNumero.Focus();
-                    return;
+                    return null;
                 }
             }
 
+            int idGuardado, folioGuardado;
             using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
             {
                 using (DbContextTransaction transaction = dbContext.Database.BeginTransaction())
@@ -137,21 +191,27 @@ namespace ImpresosAlvarez
                     try
                     {
                         //float numero = float.Parse(dbContext.NumeroNota.First().numero);
-                        float numero = float.Parse(dbContext.Valores.First().numero_orden);
+                        FlujoDisenoPruebas.ReservarFolio(dbContext);
+                        Valores numOrden = dbContext.Valores.First();
+                        if (!int.TryParse(numOrden.numero_orden, out var numero) || numero < 1)
+                            throw new InvalidOperationException("El folio de la copia de pruebas no es válido.");
+                        while (dbContext.Ordenes.Any(o => o.numero == numero))
+                            numero = checked(numero + 1);
 
                         Ordenes nuevaOrden = new Ordenes();
 
                         nuevaOrden.id_cliente = ClienteElegido.id_cliente;
                         nuevaOrden.numero = numero;
-                        nuevaOrden.telefono = tbTelefono.Text;
+                        nuevaOrden.telefono = tbTelefono.Text.Trim();
                         nuevaOrden.solicitante = tbSolicita.Text;
                         nuevaOrden.fecha_solicita = dtpFecha.SelectedDate.Value.ToShortDateString();
-                        nuevaOrden.quien_recibio = tbRecibe.Text;
+                        nuevaOrden.hora_solicita = DateTime.Now.ToString("HH:mm:ss");
+                        nuevaOrden.quien_recibio = recibe;
                         nuevaOrden.inicio_diseno = "";
 
                         /*ORDEN NORMAL*/
-                        nuevaOrden.nombre_trabajo = tbNombreTrabajo.Text;
-                        nuevaOrden.cantidad = int.Parse(tbCantidad.Text);
+                        nuevaOrden.nombre_trabajo = (EntornoAprobado.Desarrollo?"[PRUEBA] ":"") + trabajo.Text.Trim();
+                        nuevaOrden.cantidad = cantidadValida;
                         nuevaOrden.color_tintas = tbColorTintas.Text;
                         nuevaOrden.tipo_papel = tbTipoPapel.Text;
                         nuevaOrden.con_folio = cbConFolio.Text;
@@ -171,7 +231,7 @@ namespace ImpresosAlvarez
                         nuevaOrden.perforacion = chbPerforacion.IsChecked == true ? "SI" : "NO";
                         nuevaOrden.rojo = chbRojo.IsChecked == true ? "SI" : "NO";
                         nuevaOrden.blanco = chbBlanco.IsChecked == true ? "SI" : "NO";
-                        nuevaOrden.especificaciones = tbDescripcion.Text;
+                        nuevaOrden.especificaciones = TipoOrden == "LONA/VINIL" ? tbDescripcionLona.Text : tbDescripcion.Text;
                         nuevaOrden.notas_recepcion = tbNotasRecepcion.Text;
 
                         /*ORDEN LONA/VINIL*/
@@ -362,26 +422,40 @@ namespace ImpresosAlvarez
 
                         dbContext.Ordenes.Add(nuevaOrden);
 
-                        Valores numOrden = dbContext.Valores.First();
-                        numOrden.numero_orden = (numero + 1).ToString();
+                        numOrden.numero_orden = checked(numero + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
                         numOrden.ultimo_cambio = DateTime.Now.ToString();
 
                         dbContext.SaveChanges();
-
+                        ClasificacionDiseno.GuardarAlta(dbContext, nuevaOrden.id_orden, tipoDiseno);
+                        FlujoDisenoPruebas.RegistrarAlta(dbContext, nuevaOrden, dtpEntregaPrueba.SelectedDate.Value, UsuarioRecepcion?.id_usuario, recibe, ClienteElegido.nombre, TipoOrden == "LONA/VINIL" ? tbCorreoLona.Text.Trim() : null);
                         transaction.Commit();
-
-                        ImprimirPDF(numero.ToString(), cbTipoOrden.Text);
-
-                        this.Close();
+                        idGuardado = nuevaOrden.id_orden;
+                        folioGuardado = numero;
                     }
                     catch (Exception exc)
                     {
-                        transaction.Rollback();
-                        MessageBox.Show(exc.Message);
+                        if (!confirmar) throw;
+                        MessageBox.Show(exc.GetBaseException().Message, "ENTORNO DE PRUEBAS");
+                        return null;
                     }
                 }
             }
+            try
+            {
+                UltimoPdf = GenerarPdfOrden(folioGuardado);
+                if (confirmar) ArchivosDePruebas.AbrirOrdenPdf(UltimoPdf);
+            }
+            catch (Exception ex)
+            {
+                if (!confirmar) throw;
+                MessageBox.Show("La orden " + folioGuardado +
+                    " ya quedó guardada. Utiliza Reimprimir orden para recuperar el PDF. " + ex.GetBaseException().Message,
+                    "ENTORNO DE PRUEBAS");
+            }
+            return idGuardado;
         }
+
+        internal string UltimoPdf { get; private set; }
 
         private void btnCancelar_Click(object sender, RoutedEventArgs e)
         {
@@ -391,11 +465,16 @@ namespace ImpresosAlvarez
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             dtpFecha.SelectedDate = DateTime.Now;
+            cbTipoDiseno.ItemsSource = ClasificacionDiseno.Tipos;
+            cbTipoDiseno.SelectedIndex = -1;
 
             using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
             {
-                _clientes = dbContext.Clientes.ToList();
+                _clientes = dbContext.Clientes.AsNoTracking().OrderBy(c => c.pseudonimo).ToList();
                 tbClientes.AutoCompleteSource = _clientes;
+                tbRecibe.Text = UsuarioRecepcion?.nombre ?? FlujoDisenoPruebas.Recepcion;
+                tbCostoAnterior.Text = "0";
+                dtpEntregaPrueba.SelectedDate = DateTime.Today.AddDays(2);
 
                 /*
                 _usuarios = dbContext.Usuarios.Where(T => T.tipo == "Recepcion" && T.estado == "ACTIVO").ToList();
@@ -414,36 +493,35 @@ namespace ImpresosAlvarez
             e.Handled = regex.IsMatch(e.Text);
         }
 
-        public void ImprimirPDF(String NumeroOrden, String Tipo)
+        internal static string GenerarPdfOrden(double folio,bool permitirHistorica=false)
         {
+            Ordenes OrdenElegida;
+            Clientes ClienteOrden;
+            string fechaEntrega;
+            string tipoDiseno;
+            using (var dbContext = new ImpresosBDEntities())
+            {
+                OrdenElegida = dbContext.Ordenes.AsNoTracking().SingleOrDefault(o => o.numero == folio);
+                if (OrdenElegida == null || (EntornoAprobado.Desarrollo && !permitirHistorica && !FlujoDisenoPruebas.TieneFlujo(OrdenElegida.id_orden)))
+                    throw new InvalidOperationException("Selecciona un folio existente.");
+                tipoDiseno = ClasificacionDiseno.Mostrar(ClasificacionDiseno.LeerTipo(dbContext, OrdenElegida.id_orden)).ToUpperInvariant();
+                ClienteOrden = dbContext.Clientes.AsNoTracking().Single(c => c.id_cliente == OrdenElegida.id_cliente);
+                var fecha = dbContext.Bitacora.Where(b => b.id_orden == OrdenElegida.id_orden)
+                    .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault();
+                fechaEntrega = FlujoDisenoPruebas.LeerFecha(fecha)?.ToString("dd/MM/yyyy") ?? "Sin fecha";
+            }
+            string NumeroOrden = folio.ToString("0.##", FlujoDisenoPruebas.Cultura);
+            string Tipo = OrdenElegida.tipo_orden;
             if (Tipo == "NORMAL")
             {
-                Ordenes OrdenElegida;
-                Clientes ClienteOrden;
-
-                using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
-                {
-                    OrdenElegida = dbContext.Ordenes.Where(O => O.numero.ToString() == NumeroOrden).First();
-
-                    if (OrdenElegida == null)
-                    {
-                        return;
-                    }
-                    else
-                    {
-                        ClienteOrden = dbContext.Clientes.Where(C => C.id_cliente == OrdenElegida.id_cliente).First();
-                    }
-                }
-
                 String rutaPDF = "";
 
                 Document document = null;
 
-                System.IO.Directory.CreateDirectory(@"C:\Impresos\Ordenes");
-                rutaPDF = @"C:\Impresos\Ordenes\Orden_" + NumeroOrden + ".pdf";
+                rutaPDF = ArchivosDePruebas.NuevoPdf("Orden_", NumeroOrden);
 
-                //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(rutaPDF));
-                PdfDocument pdf = new PdfDocument(new PdfWriter(rutaPDF));
+                //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(ArchivosDePruebas.CrearPdf(rutaPDF)));
+                PdfDocument pdf = new PdfDocument(new PdfWriter(ArchivosDePruebas.CrearPdf(rutaPDF)));
                 document = new Document(pdf, PageSize.LETTER);
 
                 document.SetMargins(10, 10, 10, 10);
@@ -476,7 +554,7 @@ namespace ImpresosAlvarez
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                     .Add(new Paragraph(OrdenElegida.numero.ToString())));
 
-                table.AddCell(new Cell(1, 2)
+                table.AddCell(new Cell(1, 1)
                     .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
                     .SetFont(f)
                     .SetFontSize(fs)
@@ -496,15 +574,12 @@ namespace ImpresosAlvarez
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                     .Add(new Paragraph(OrdenElegida.quien_recibio)));
 
-                table.AddCell(new Cell(1, 2)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(20)
-                    .SetBold()
-                    .SetBackgroundColor(new DeviceRgb(0, 0, 0))
-                    .SetFontColor(new DeviceRgb(255, 255, 255))
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(OrdenElegida.prioridad)));
+                table.AddCell(new Cell(1, 3).SetBackgroundColor(ColorConstants.BLACK).SetBorder(iText.Layout.Borders.Border.NO_BORDER));
+                table.AddCell(new Cell(1, 5).SetFont(f).SetFontSize(16).SetBold()
+                    .SetBackgroundColor(ColorConstants.BLACK).SetFontColor(ColorConstants.WHITE)
+                    .Add(new Paragraph(tipoDiseno).SetMargin(0)));
+                table.AddCell(new Cell(1, 5).SetFont(f).SetFontSize(16).SetBold()
+                    .Add(new Paragraph("ENTREGA: " + fechaEntrega).SetMargin(0)));
 
                 //SEGUNDO RENGLON
 
@@ -894,7 +969,7 @@ namespace ImpresosAlvarez
                     .SetFontSize(fs)
                     .SetBold()
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(Acabado + "\n" + tbOtros3.Text)));
+                    .Add(new Paragraph(Acabado + "\n" + (OrdenElegida.otros_3 ?? ""))));
 
                 //SEPARADOR
                 table.AddCell(new Cell(1, 10)
@@ -1047,7 +1122,7 @@ namespace ImpresosAlvarez
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                     .Add(new Paragraph(OrdenElegida.numero.ToString())));
 
-                table.AddCell(new Cell(1, 2)
+                table.AddCell(new Cell(1, 1)
                     .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
                     .SetFont(f)
                     .SetFontSize(fs)
@@ -1067,15 +1142,12 @@ namespace ImpresosAlvarez
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                     .Add(new Paragraph(OrdenElegida.quien_recibio)));
 
-                table.AddCell(new Cell(1, 2)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(20)
-                    .SetBold()
-                    .SetBackgroundColor(new DeviceRgb(0, 0, 0))
-                    .SetFontColor(new DeviceRgb(255, 255, 255))
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(OrdenElegida.prioridad)));
+                table.AddCell(new Cell(1, 3).SetBackgroundColor(ColorConstants.BLACK).SetBorder(iText.Layout.Borders.Border.NO_BORDER));
+                table.AddCell(new Cell(1, 5).SetFont(f).SetFontSize(16).SetBold()
+                    .SetBackgroundColor(ColorConstants.BLACK).SetFontColor(ColorConstants.WHITE)
+                    .Add(new Paragraph(tipoDiseno).SetMargin(0)));
+                table.AddCell(new Cell(1, 5).SetFont(f).SetFontSize(16).SetBold()
+                    .Add(new Paragraph("ENTREGA: " + fechaEntrega).SetMargin(0)));
 
                 //SEGUNDO RENGLON
 
@@ -1465,7 +1537,7 @@ namespace ImpresosAlvarez
                     .SetFontSize(fs)
                     .SetBold()
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(Acabado + "\n" + tbOtros3.Text)));
+                    .Add(new Paragraph(Acabado + "\n" + (OrdenElegida.otros_3 ?? ""))));
 
                 //SEPARADOR
                 table.AddCell(new Cell(1, 10)
@@ -1591,7 +1663,7 @@ namespace ImpresosAlvarez
 
                 /*
 
-                ImageData imageData = ImageDataFactory.Create(@"Imagenes/LogoAlvarez.png");
+                ImageData imageData = ImageDataFactory.Create(ArchivosDePruebas.Logotipo());
 
                 iText.Layout.Element.Image pdfImg = new iText.Layout.Element.Image(imageData);
 
@@ -1608,753 +1680,19 @@ namespace ImpresosAlvarez
 
                 document.Add(table);
 
+                for (int pagina = 1; pagina <= pdf.GetNumberOfPages(); pagina++)
+                    document.Add(new Paragraph("ENTORNO DE PRUEBAS").SetFont(f).SetFontSize(8).SetBold()
+                        .SetFixedPosition(pagina, 425, 7, 145));
                 document.Close();
 
-                Process prc = new System.Diagnostics.Process();
-                prc.StartInfo.FileName = rutaPDF;
-                prc.Start();
+                return rutaPDF;
 
-                /*
-                byte[] content = Pdf
-                    .From(html)
-                    .OfSize(PaperSize.Letter)
-                    .Content();
-                String rutaPDF = @"C:\OpcyonApp\Cotizacion_" + cotizacion.IdCotizacion + ".pdf";
-
-                File.WriteAllBytes(rutaPDF, content);
-
-                Process prc = new System.Diagnostics.Process();
-                prc.StartInfo.FileName = rutaPDF;
-                prc.Start();
-                */
-            }
-            else if (Tipo == "LONA/VINIL")/*TIPO DE ORDE LONA VINIL*/
-            {                
-                Document document = null;
-
-                System.IO.Directory.CreateDirectory(@"C:\Impresos\Ordenes");
-                String rutaPDF = @"C:\Impresos\Ordenes\OrdenLV_" + NumeroOrden + ".pdf";
-
-                //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(rutaPDF));
-                PdfDocument pdf = new PdfDocument(new PdfWriter(rutaPDF));
-                document = new Document(pdf, PageSize.LETTER);
-
-                document.SetMargins(5, 5, 5, 5);
-
-                float[] columnWidths = { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
-                Table table = new Table(UnitValue.CreatePercentArray(columnWidths));
-                PdfFont f = PdfFontFactory.CreateFont(StandardFonts.HELVETICA);
-
-                float fs = 9;
-
-                ImageData imgLogo = ImageDataFactory.Create(@"C:\Impresos\orden2File.png");
-
-                iText.Layout.Element.Image pdfImg = new iText.Layout.Element.Image(imgLogo);
-
-                pdfImg.SetHeight(350);
-
-                table.AddCell(new Cell(1, 10)
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(pdfImg));
-
-                table.AddCell(new Cell(1, 10)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBold()
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    //.Add(new Paragraph("Ryobi [  ]    Printmaster [  ]")));
-                    .Add(new Paragraph("")));
-
-                table.AddCell(new Cell(1, 10)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBold()
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    //.Add(new Paragraph("Ryobi [  ]    Printmaster [  ]")));
-                    .Add(new Paragraph("")));
-
-                table.AddCell(new Cell(1, 10)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBold()
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    //.Add(new Paragraph("Ryobi [  ]    Printmaster [  ]")));
-                    .Add(new Paragraph("")));
-
-                table.AddCell(new Cell(1, 10)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBold()
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    //.Add(new Paragraph("Ryobi [  ]    Printmaster [  ]")));
-                    .Add(new Paragraph("")));
-
-                table.AddCell(new Cell(1, 10)
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(pdfImg));               
                 
-
-                //PRIMER RENGLON
-                /*
-                table.AddCell(new Cell(1, 2)
-                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.LEFT)
-                    .SetFont(f)
-                    .SetFontSize(fs)
-                    .SetBold()
-                    .SetBackgroundColor(new DeviceRgb(0, 0, 0))
-                    .SetFontColor(new DeviceRgb(255, 255, 255))
-                    .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph("Orden de trabajo")));
-                */
-                document.Add(table);
-
-                float bot = 745;
-
-                Paragraph para = new Paragraph(NumeroOrden);
-                para.SetFont(f);
-                para.SetFontSize(fs);
-                para.SetBold();
-                para.SetFixedPosition(190, bot, 50);
-                document.Add(para);
-
-                para = new Paragraph(tbRecibe.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs);
-                para.SetBold();
-                para.SetFixedPosition(425, bot, 150);
-                document.Add(para);
-
-                para = new Paragraph(tbClientes.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(130, bot - 15, 250);
-                document.Add(para);
-
-                para = new Paragraph(tbSolicita.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(375, bot - 15, 250);
-                document.Add(para);
-
-                para = new Paragraph(tbTelefono.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(80, bot - 35, 250);
-                document.Add(para);
-
-                if (cbEnvioA.Text == "WHATS")
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(456, bot - 38, 250);
-                    document.Add(para);
-                }
-                else if (cbEnvioA.Text == "CORREO")
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(516, bot - 38, 250);
-                    document.Add(para);
-                }
-                else if (cbEnvioA.Text == "LO TRAJO")
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(578, bot - 38, 250);
-                    document.Add(para);
-                }
-
-                para = new Paragraph(dtpFecha.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(100, bot - 55, 250);
-                document.Add(para);
-
-
-                para = new Paragraph(tbLonaMedida.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(100, bot - 78, 250);
-                document.Add(para);
-
-                if (chbLonaNormal.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(346, bot - 81, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaTraslucida.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(414, bot - 81, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaUv.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(506, bot - 81, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaEcosolvente.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(578, bot - 81, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaAcabadoBYO.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(138, bot - 105, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaAcabadoBastilla.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(208, bot - 105, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaAcabadoSobrante.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(297, bot - 105, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaAcabadoBolsa.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(369, bot - 105, 250);
-                    document.Add(para);
-                }
-
-                para = new Paragraph(tbLonaAcabadoOtro.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(400, bot - 115, 250);
-                document.Add(para);
-
-                para = new Paragraph(tbLonaObservaciones.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(35, bot - 135, 450);
-                document.Add(para);
-
-                /*VINIL*/
-
-                para = new Paragraph(tbVinilMedida.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(100, bot - 182, 250);
-                document.Add(para);
-
-                if (chbVinilBrillante.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(338, bot - 184, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilMate.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(390, bot - 184, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilUv.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(497, bot - 184, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEcosolvente.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(578, bot - 184, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEcono.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(65, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEcoGris.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(123, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilAlta.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(215, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilMicro.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(309, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilTrans.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(360, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEstBlanco.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(432, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEstTrans.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(500, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilReflejante.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(578, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                para = new Paragraph(tbVinilObservaciones.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(55, bot - 234, 450);
-                document.Add(para);
-
-                para = new Paragraph(tbOtroMaterial.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(115, bot - 284, 450);
-                document.Add(para);
-
-                /*SEGUNDA IMPRESIÓN*/
-
-                bot = bot - 370;
-
-                para = new Paragraph(NumeroOrden);
-                para.SetFont(f);
-                para.SetFontSize(fs);
-                para.SetBold();
-                para.SetFixedPosition(190, bot, 50);
-                document.Add(para);
-
-                para = new Paragraph(tbRecibe.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs);
-                para.SetBold();
-                para.SetFixedPosition(425, bot, 150);
-                document.Add(para);
-
-                para = new Paragraph(tbClientes.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(130, bot - 15, 250);
-                document.Add(para);
-
-                para = new Paragraph(tbSolicita.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(375, bot - 15, 250);
-                document.Add(para);
-
-                para = new Paragraph(tbTelefono.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(80, bot - 35, 250);
-                document.Add(para);
-
-                if (cbEnvioA.Text == "WHATS")
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(456, bot - 38, 250);
-                    document.Add(para);
-                }
-                else if (cbEnvioA.Text == "CORREO")
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(516, bot - 38, 250);
-                    document.Add(para);
-                }
-                else if (cbEnvioA.Text == "LO TRAJO")
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(578, bot - 38, 250);
-                    document.Add(para);
-                }
-
-                para = new Paragraph(dtpFecha.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(100, bot - 55, 250);
-                document.Add(para);
-
-
-                para = new Paragraph(tbLonaMedida.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(100, bot - 78, 250);
-                document.Add(para);
-
-                if (chbLonaNormal.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(346, bot - 81, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaTraslucida.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(414, bot - 81, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaUv.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(506, bot - 81, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaEcosolvente.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(578, bot - 81, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaAcabadoBYO.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(138, bot - 105, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaAcabadoBastilla.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(208, bot - 105, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaAcabadoSobrante.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(297, bot - 105, 250);
-                    document.Add(para);
-                }
-
-                if (chbLonaAcabadoBolsa.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 3);
-                    para.SetBold();
-                    para.SetFixedPosition(369, bot - 105, 250);
-                    document.Add(para);
-                }
-
-                para = new Paragraph(tbLonaAcabadoOtro.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(400, bot - 115, 250);
-                document.Add(para);
-
-                para = new Paragraph(tbLonaObservaciones.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(35, bot - 135, 450);
-                document.Add(para);
-
-                /*VINIL*/
-
-                para = new Paragraph(tbVinilMedida.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(100, bot - 182, 250);
-                document.Add(para);
-
-                if (chbVinilBrillante.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(338, bot - 184, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilMate.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(390, bot - 184, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilUv.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(497, bot - 184, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEcosolvente.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(578, bot - 184, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEcono.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(65, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEcoGris.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(123, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilAlta.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(215, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilMicro.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(309, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilTrans.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(360, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEstBlanco.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(432, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilEstTrans.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(500, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                if (chbVinilReflejante.IsChecked == true)
-                {
-                    para = new Paragraph("X");
-                    para.SetFont(f);
-                    para.SetFontSize(fs + 2);
-                    para.SetBold();
-                    para.SetFixedPosition(578, bot - 204, 250);
-                    document.Add(para);
-                }
-
-                para = new Paragraph(tbVinilObservaciones.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(55, bot - 234, 450);
-                document.Add(para);
-
-                para = new Paragraph(tbOtroMaterial.Text);
-                para.SetFont(f);
-                para.SetFontSize(fs - 2);
-                para.SetBold();
-                para.SetFixedPosition(115, bot - 284, 450);
-                document.Add(para);
-
-
-                document.Close();
-
-                Process prc = new System.Diagnostics.Process();
-                prc.StartInfo.FileName = rutaPDF;
-                prc.Start();
             }
+            if (Tipo == "LONA/VINIL")
+                return OrdenLonaPdf.Generar(OrdenElegida, ClienteOrden, NumeroOrden, tipoDiseno, fechaEntrega,
+                    FlujoDisenoPruebas.CorreoDeOrden(OrdenElegida.id_orden));
+            throw new InvalidOperationException("La modalidad del folio no tiene plantilla.");
         }
 
         private void dgOrdenesAnteriores_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -2376,14 +1714,9 @@ namespace ImpresosAlvarez
 
         private void tbCantidad_KeyUp(object sender, KeyEventArgs e)
         {
-            if (tbCantidad.Text.Length > 0 && tbDelNumero.Text.Length > 0)
-            {
-                int Cantidad = int.Parse(tbCantidad.Text);
-                int Del = int.Parse(tbDelNumero.Text);
-                int Al = Del + Cantidad - 1;
-
-                tbAlNumero.Text = Al.ToString();
-            }
+            if (int.TryParse(tbCantidad.Text, out var cantidad) && cantidad > 0 &&
+                int.TryParse(tbDelNumero.Text, out var desde))
+                tbAlNumero.Text = ((long)desde + cantidad - 1).ToString();
         }
 
         private void cbConFolio_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2423,11 +1756,10 @@ namespace ImpresosAlvarez
             String NumeroOrden = "12345";
             Document document = null;
 
-            System.IO.Directory.CreateDirectory(@"C:\Impresos\Ordenes");
-            String rutaPDF = @"C:\Impresos\Ordenes\OrdenT_" + NumeroOrden + ".pdf";
+            String rutaPDF = ArchivosDePruebas.NuevoPdf("OrdenT_", NumeroOrden);
 
-            //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(rutaPDF));
-            PdfDocument pdf = new PdfDocument(new PdfWriter(rutaPDF));
+            //PdfDocument pdf = new PdfDocument(new PdfReader(@"AlvarezCotizacionL.pdf"), new PdfWriter(ArchivosDePruebas.CrearPdf(rutaPDF)));
+            PdfDocument pdf = new PdfDocument(new PdfWriter(ArchivosDePruebas.CrearPdf(rutaPDF)));
             document = new Document(pdf, PageSize.LETTER);
 
             document.SetMargins(5, 5, 5, 5);
@@ -2438,7 +1770,7 @@ namespace ImpresosAlvarez
 
             float fs = 9;
 
-            ImageData imgLogo = ImageDataFactory.Create(@"C:\Impresos\orden2File.png");
+            ImageData imgLogo = ImageDataFactory.Create(ArchivosDePruebas.Logotipo());
 
             iText.Layout.Element.Image pdfImg = new iText.Layout.Element.Image(imgLogo);
 
@@ -2504,9 +1836,7 @@ namespace ImpresosAlvarez
 
             document.Close();
 
-            Process prc = new System.Diagnostics.Process();
-            prc.StartInfo.FileName = rutaPDF;
-            prc.Start();
+            ArchivosDePruebas.MostrarPdf(rutaPDF);
         }
 
         private void cbTipoOrden_SelectionChanged(object sender, SelectionChangedEventArgs e)

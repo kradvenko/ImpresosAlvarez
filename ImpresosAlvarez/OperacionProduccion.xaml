@@ -1,0 +1,88 @@
+<Window x:Class="ImpresosAlvarez.OperacionProduccion"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Width="1180" Height="700" MinWidth="850" MinHeight="540" WindowStartupLocation="CenterOwner"
+ Loaded="Cargada" Closed="Cerrada" PreviewKeyDown="Tecla">
+ <DockPanel Background="#F3F6FA">
+  <DockPanel DockPanel.Dock="Top" Background="#173658" LastChildFill="True">
+   <TextBlock x:Name="Conexion" DockPanel.Dock="Right" Foreground="White" Margin="15,0" VerticalAlignment="Center"/>
+   <TextBlock x:Name="Titulo" FontSize="22" FontWeight="Bold" Foreground="White" Margin="16,8"/>
+  </DockPanel>
+  <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,8">
+   <ComboBox x:Name="Filtro" Width="128" SelectedIndex="0" SelectionChanged="Filtrar">
+    <ComboBoxItem>Activas</ComboBoxItem><ComboBoxItem>Terminadas</ComboBoxItem><ComboBoxItem>Históricas</ComboBoxItem>
+   </ComboBox>
+   <TextBlock Text="Folio, cliente o trabajo" VerticalAlignment="Center" Margin="10,0,5,0"/>
+   <TextBox x:Name="Buscar" Width="230" Padding="4" TextChanged="Filtrar"/>
+   <Button Content="Actualizar" Margin="8,0,0,0" Padding="9,4" Click="Actualizar_Click"/>
+   <Button Content="Pantalla completa · F11" Margin="8,0,0,0" Padding="9,4" Click="Pantalla_Click"/>
+  </StackPanel>
+  <TextBlock x:Name="Indicadores" DockPanel.Dock="Top" FontWeight="SemiBold" FontSize="16" Margin="13,1,13,9"/>
+  <Expander x:Name="PanelProductividad" DockPanel.Dock="Bottom" Header="Productividad por colaborador" Margin="12,4,12,8" IsExpanded="True">
+   <StackPanel>
+    <ComboBox x:Name="Periodo" Width="130" HorizontalAlignment="Left" SelectedIndex="0" SelectionChanged="CambiarPeriodo" Margin="0,4,0,4">
+     <ComboBoxItem>Hoy</ComboBoxItem><ComboBoxItem>Semana</ComboBoxItem><ComboBoxItem>Mes</ComboBoxItem><ComboBoxItem>Año</ComboBoxItem>
+    </ComboBox>
+    <DataGrid x:Name="Productividad" Height="151" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="Colaborador" Binding="{Binding Nombre}" Width="*"/>
+      <DataGridTextColumn Header="Participaciones" Binding="{Binding Participaciones}" Width="100"/>
+      <DataGridTextColumn Header="Individuales" Binding="{Binding Individuales}" Width="90"/>
+      <DataGridTextColumn Header="Compartidas" Binding="{Binding Compartidas}" Width="90"/>
+      <DataGridTextColumn Header="Órdenes equivalentes" Binding="{Binding Equivalente,StringFormat=0.####}" Width="145"/>
+      <DataGridTextColumn Header="Actividades" Binding="{Binding Detalle}" Width="2*"/>
+     </DataGrid.Columns>
+    </DataGrid>
+   </StackPanel>
+  </Expander>
+  <StackPanel DockPanel.Dock="Bottom" Margin="12,7">
+   <TextBlock x:Name="Resumen" TextWrapping="Wrap" MaxHeight="55"/>
+   <WrapPanel x:Name="Acciones" Margin="0,5,0,0">
+    <ComboBox x:Name="Responsable" Width="128" Margin="0,0,5,3" DisplayMemberPath="Nombre" SelectedValuePath="Id" ToolTip="Responsable autorizado"/>
+    <Button Content="Asignar" Tag="Asignar" Click="Accion" Padding="6,3" Margin="0,0,4,3"/>
+    <Button Content="Desasignar" Tag="Desasignar" Click="Accion" Padding="6,3" Margin="0,0,4,3"/>
+    <Button Content="Reasignar" Tag="Reasignar" Click="Accion" Padding="6,3" Margin="0,0,4,3"/>
+    <Button Content="Tomar" Tag="Tomar" Click="Accion" Padding="6,3" Margin="0,0,4,3"/>
+    <Button Content="Iniciar" Tag="Iniciar" Click="Accion" Padding="6,3" Margin="0,0,4,3"/>
+    <Button Content="Terminar" Tag="Terminar" Click="Accion" Padding="6,3" Margin="0,0,4,3"/>
+    <TextBox x:Name="Maquina" Width="85" MaxLength="50" Margin="0,0,4,3" ToolTip="Máquina opcional"/>
+    <TextBox x:Name="Detalle" Width="142" MaxLength="300" Margin="0,0,4,3" ToolTip="Observaciones o motivo de corrección"/>
+    <Button Content="Corregir" Tag="Corregir" Click="Accion" Padding="6,3" Margin="0,0,4,3"/>
+    <Button Content="Materiales del folio" Click="Materiales" Padding="6,3" Margin="0,0,4,3"/>
+    <Button Content="Abrir Seguimiento" Click="VerSeguimiento" Padding="6,3" Margin="0,0,4,3"/>
+   </WrapPanel>
+   <WrapPanel x:Name="RegistroAcabados" Margin="0,3,0,0">
+    <TextBlock Text="Acabado" Margin="0,0,6,0" VerticalAlignment="Center"/>
+    <ComboBox x:Name="NombreAcabado" IsEditable="True" Width="120" Margin="0,0,6,0"/>
+    <ListBox x:Name="Colaboradores" Width="160" Height="48" SelectionMode="Multiple" DisplayMemberPath="Nombre" Margin="0,0,6,0"
+             ToolTip="Colaboradores participantes. Puedes seleccionar varios."/>
+    <Button Content="Agregar para colaboradores" Click="AgregarAcabado" Margin="0,0,5,0" Padding="6,3"/>
+    <Button Content="Completar acabado seleccionado" Click="CerrarAcabado" Padding="6,3"/>
+   </WrapPanel>
+   <ListBox x:Name="Actividades" DisplayMemberPath="Texto" MaxHeight="63" Margin="0,4,0,0"/>
+   <ListBox x:Name="Historial" Height="47" Margin="0,4,0,0"/>
+   <TextBlock x:Name="Aviso" TextWrapping="Wrap" Margin="0,4,0,0"/>
+  </StackPanel>
+  <DataGrid x:Name="Ordenes" IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False" SelectionChanged="Seleccionar" Margin="12,0,12,4">
+   <DataGrid.RowStyle><Style TargetType="DataGridRow">
+    <Style.Triggers>
+     <DataTrigger Binding="{Binding Semaforo}" Value="Vencida"><Setter Property="Background" Value="#F9D6DA"/></DataTrigger>
+     <DataTrigger Binding="{Binding Semaforo}" Value="Entrega hoy"><Setter Property="Background" Value="#FFE8C9"/></DataTrigger>
+    </Style.Triggers>
+   </Style></DataGrid.RowStyle>
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="Folio" Binding="{Binding Folio}" Width="62"/>
+    <DataGridTextColumn Header="Cliente" Binding="{Binding Cliente}" Width="*"/>
+    <DataGridTextColumn Header="Trabajo" Binding="{Binding Trabajo}" Width="1.45*"/>
+    <DataGridTextColumn x:Name="ColResponsable" Header="Responsable" Binding="{Binding Responsable}" Width="108"/>
+    <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="88"/>
+    <DataGridTextColumn Header="Origen" Binding="{Binding Origen}" Width="76"/>
+    <DataGridTextColumn x:Name="ColMaquina" Header="Máquina" Binding="{Binding Maquina}" Width="80"/>
+    <DataGridTextColumn x:Name="ColAvance" Header="Acabados" Binding="{Binding Avance}" Width="90"/>
+    <DataGridTextColumn Header="Entrega" Binding="{Binding FechaEntrega,StringFormat=dd/MM/yyyy}" Width="86"/>
+    <DataGridTextColumn Header="Ingreso" Binding="{Binding Tiempo}" Width="77"/>
+    <DataGridTextColumn Header="Vencimiento" Binding="{Binding Semaforo}" Width="106"/>
+   </DataGrid.Columns>
+  </DataGrid>
+ </DockPanel>
+</Window>

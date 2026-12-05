@@ -1,4 +1,4 @@
-﻿using ImpresosAlvarez.Entity;
+using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -147,6 +147,7 @@ namespace ImpresosAlvarez
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            btnCancelarOrden.Visibility=PuedeCancelar((Owner as MainWindow)?.CurrentUser)?Visibility.Visible:Visibility.Collapsed;
             using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
             {
                 _clientes = dbContext.Clientes.ToList();
@@ -196,6 +197,105 @@ namespace ImpresosAlvarez
             {
                 MessageBox.Show("Elija una orden.");
             }
+        }
+
+        private static bool PuedeCancelar(Usuarios actor) => actor?.tipo=="ADMIN" && AccesosAreaDesarrollo.Vigente(actor);
+
+        public sealed class RiesgosCancelacion
+        {
+            public int Materiales {get;set;}
+            public int Anticipo {get;set;}
+            public int Notas {get;set;}
+            public int Facturas {get;set;}
+            public int Pagos {get;set;}
+            public string Advertencia
+            {
+                get
+                {
+                    var riesgos=new System.Collections.Generic.List<string>();
+                    if(Materiales>0)riesgos.Add("movimientos de materiales");
+                    if(Anticipo>0)riesgos.Add("anticipo");
+                    if(Notas>0)riesgos.Add("notas");
+                    if(Facturas>0)riesgos.Add("facturas");
+                    if(Pagos>0)riesgos.Add("pagos o parcialidades");
+                    return riesgos.Count==0?"":"Esta orden tiene "+string.Join(", ",riesgos)+
+                        ". Se conservarán todos los registros. La cancelación solo afecta la orden.";
+                }
+            }
+        }
+
+        private static RiesgosCancelacion Riesgos(ImpresosBDEntities db,int id) => db.Database.SqlQuery<RiesgosCancelacion>(@"
+WITH facturas AS (
+ SELECT id_factura FROM dbo.FacturaOrden WHERE id_orden=@p0
+ UNION SELECT id_factura FROM dbo.DetalleFactura WHERE id_orden=@p0),
+ notas AS (SELECT id_nota FROM dbo.NotaOrden WHERE id_orden=@p0)
+SELECT (SELECT COUNT(*) FROM dbo.MovimientoMaterialPruebas WHERE id_orden=@p0) AS Materiales,
+ CASE WHEN EXISTS(SELECT 1 FROM dbo.Ordenes WHERE id_orden=@p0 AND anticipo>0) THEN 1 ELSE 0 END AS Anticipo,
+ (SELECT COUNT(*) FROM notas) AS Notas,(SELECT COUNT(*) FROM facturas) AS Facturas,
+ (SELECT COUNT(*) FROM dbo.Pagos WHERE id_factura IN(SELECT id_factura FROM facturas))+
+ (SELECT COUNT(*) FROM dbo.PagosNotas WHERE id_nota IN(SELECT id_nota FROM notas))+
+ (SELECT COUNT(*) FROM dbo.Parcialidades WHERE id_factura IN(SELECT id_factura FROM facturas)) AS Pagos;",id).Single();
+
+        private void CancelarOrden_Click(object sender,RoutedEventArgs e)
+        {
+            var actor=(Owner as MainWindow)?.CurrentUser;
+            if(!PuedeCancelar(actor))return;
+            object item=dgOrdenes.SelectedItem;
+            if(!(item?.GetType().GetProperty("id_orden")?.GetValue(item) is int id))
+            {MessageBox.Show(this,"Selecciona un folio de la lista.","Cancelar orden");return;}
+            try
+            {
+                Ordenes orden;
+                string advertencia;
+                using(var db=new ImpresosBDEntities())
+                {
+                    orden=db.Ordenes.AsNoTracking().Single(o=>o.id_orden==id);
+                    if(orden.estado=="CANCELADA")
+                    {
+                        var texto=db.Database.SqlQuery<string>(@"
+SELECT CONCAT(u.nombre,N' · ',CONVERT(varchar(19),c.fecha_utc,120),N' UTC · ',c.motivo)
+FROM dbo.CancelacionOrden c JOIN dbo.Usuarios u ON u.id_usuario=c.id_usuario WHERE c.id_orden=@p0",id).SingleOrDefault();
+                        MessageBox.Show(this,texto??"La orden ya estaba cancelada.","Cancelación registrada");
+                        return;
+                    }
+                    if(orden.estado=="ENTREGADO"){MessageBox.Show(this,"La orden ya fue entregada.","Cancelar orden");return;}
+                    advertencia=Riesgos(db,id).Advertencia;
+                }
+                var cuadro=new Window{Owner=this,Title="Cancelar orden #"+orden.numero,Width=515,
+                    SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+                var panel=new StackPanel{Margin=new Thickness(16)};
+                cuadro.Content=panel;
+                panel.Children.Add(new TextBlock{Text=orden.nombre_trabajo,TextWrapping=TextWrapping.Wrap,FontWeight=FontWeights.Bold});
+                if(advertencia.Length>0)panel.Children.Add(new TextBlock{Text=advertencia,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,8,0,0)});
+                panel.Children.Add(new TextBlock{Text="Motivo obligatorio",Margin=new Thickness(0,12,0,4)});
+                var motivo=new TextBox{Name="MotivoCancelacion",MaxLength=400,TextWrapping=TextWrapping.Wrap,MinHeight=54};
+                panel.Children.Add(motivo);
+                var confirmar=new Button{Name="ConfirmarCancelacion",Content="Confirmar cancelación",IsEnabled=false,Margin=new Thickness(0,10,0,0)};
+                motivo.TextChanged+=(o,a)=>confirmar.IsEnabled=!string.IsNullOrWhiteSpace(motivo.Text);
+                confirmar.Click+=(o,a)=>cuadro.DialogResult=true;
+                panel.Children.Add(confirmar);
+                panel.Children.Add(new Button{Content="Volver",IsCancel=true,Margin=new Thickness(0,5,0,0)});
+                if(cuadro.ShowDialog()!=true || !PuedeCancelar(actor))return;
+                using(var db=new ImpresosBDEntities())
+                using(var tx=db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
+                {
+                    if(Riesgos(db,id).Advertencia!=advertencia)
+                    {MessageBox.Show(this,"Cambiaron los vínculos de la orden. Vuelve a revisar la advertencia.","Cancelar orden");return;}
+                    int cambio=db.Database.SqlQuery<int>(@"
+UPDATE dbo.Ordenes SET estado=N'CANCELADA'
+WHERE id_orden=@p0 AND estado=@p1 AND estado NOT IN(N'CANCELADA',N'ENTREGADO');
+DECLARE @cambio int=@@ROWCOUNT;
+IF @cambio=1 INSERT dbo.CancelacionOrden(id_orden,id_usuario,estado_anterior,motivo) VALUES(@p0,@p2,@p1,@p3);
+SELECT @cambio;",
+                        id,orden.estado,actor.id_usuario,motivo.Text.Trim()).Single();
+                    if(cambio!=1)
+                    {MessageBox.Show(this,"El estado cambió. Actualiza el folio.","Cancelar orden");return;}
+                    tx.Commit();
+                }
+                BuscarOrdenes();
+                FlujoDisenoPruebas.NotificarCambio();
+            }
+            catch(Exception ex){MessageBox.Show(this,ex.GetBaseException().Message,"Cancelar orden");}
         }
 
         private void btnCancelar_Click(object sender, RoutedEventArgs e)

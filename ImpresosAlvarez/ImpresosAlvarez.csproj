@@ -29,7 +29,7 @@
     <UpdateUrl>http://impresosalvarez.atwebpages.com/</UpdateUrl>
     <CreateWebPageOnPublish>true</CreateWebPageOnPublish>
     <WebPage>index.html</WebPage>
-    <ApplicationRevision>53</ApplicationRevision>
+    <ApplicationRevision>54</ApplicationRevision>
     <ApplicationVersion>1.4.0.%2a</ApplicationVersion>
     <UseApplicationTrust>false</UseApplicationTrust>
     <PublishWizardCompleted>true</PublishWizardCompleted>
@@ -138,6 +138,8 @@
     <Reference Include="System.Deployment" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.EnterpriseServices" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Security" />
     <Reference Include="System.Web.Services" />
@@ -594,6 +596,34 @@
     <Compile Include="VerServicioProducto.xaml.cs">
       <DependentUpon>VerServicioProducto.xaml</DependentUpon>
     </Compile>
+    <Compile Include="AccesosAreaDesarrollo.cs" />
+    <Compile Include="ArchivosDePruebas.cs" />
+    <Compile Include="CatalogoPapel.cs" />
+    <Compile Include="ClasificacionDiseno.cs" />
+    <Compile Include="CobranzaPendiente.xaml.cs">
+      <DependentUpon>CobranzaPendiente.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="ConsultaCobranza.cs" />
+    <Compile Include="FlujoDisenoPruebas.cs" />
+    <Compile Include="HistorialSeguimiento.cs" />
+    <Compile Include="IngresosDesarrollo.cs" />
+    <Compile Include="LeerHojaPapel.cs" />
+    <Compile Include="MaterialesDesarrollo.cs" />
+    <Compile Include="NotaVentaDesarrollo.cs" />
+    <Compile Include="OperacionProduccion.xaml.cs">
+      <DependentUpon>OperacionProduccion.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="OrdenLonaPdf.cs" />
+    <Compile Include="ProduccionDesarrollo.cs" />
+    <Compile Include="ProductividadDiseno.cs" />
+    <Compile Include="SemaforoEntrega.cs" />
+    <Compile Include="TableroImpresion.xaml.cs">
+      <DependentUpon>TableroImpresion.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TablerosAreas.xaml.cs">
+      <DependentUpon>TablerosAreas.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TableroSupervision.cs" />
     <Compile Include="Web References\mx.facturacfdi.dev33\Reference.cs">
       <AutoGen>True</AutoGen>
       <DesignTime>True</DesignTime>
@@ -870,6 +900,22 @@
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>
+    <Page Include="CobranzaPendiente.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="OperacionProduccion.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="TableroImpresion.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="TablerosAreas.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
     <Page Include="VerServicioProducto.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
@@ -1056,9 +1102,11 @@
     <Resource Include="Imagenes\Imagen1.jpg">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Resource>
-    <Content Include="Imagenes\LogoAlvarez.png">
+    <Resource Include="Imagenes\LogoAlvarez.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
+    </Resource>
+    <Resource Include="Imagenes\FormatoOrdenLonaVinil.pdf" />
+    <Resource Include="Imagenes\PlantillaOrdenLona.png" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Imagenes\close-window-hover.png">

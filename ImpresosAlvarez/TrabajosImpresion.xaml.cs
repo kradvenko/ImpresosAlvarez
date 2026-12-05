@@ -1,191 +1,353 @@
-﻿using ImpresosAlvarez.Entity;
+using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
+using System.Data.Entity;
+using System.Globalization;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace ImpresosAlvarez
 {
-    /// <summary>
-    /// Lógica de interacción para TrabajosImpresion.xaml
-    /// </summary>
     public partial class TrabajosImpresion : Window
     {
-        List<vOrdenesImpresion> TrabajosPendientes;
+        private const string Area = "IMPRESION";
+        private readonly DispatcherTimer refresco = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        private List<TrabajoTaller> trabajos = new List<TrabajoTaller>();
+        private Usuarios sesion, actor;
+        private TrabajoTaller Elegida => dgTrabajos.SelectedItem as TrabajoTaller;
+
         public TrabajosImpresion()
         {
             InitializeComponent();
+            MenuReimpresion.Agregar(dgTrabajos,f=>((TrabajoTaller)f).numero);
+            refresco.Tick += (s,e) => CargarOrdenes();
         }
+
+        internal TrabajosImpresion(Usuarios usuario) : this() { sesion = actor = usuario; }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            if (sesion == null) sesion = actor = (Owner as MainWindow)?.CurrentUser;
+            if (!ProduccionDesarrollo.PuedeOperar(sesion, Area) || !AccesosAreaDesarrollo.Vigente(sesion)) { Close(); return; }
+            Responsable.ItemsSource = ProduccionDesarrollo.Personal(Area);
+            if (sesion.AreaAutenticada == Area)
+            {
+                Operador.ItemsSource = AccesosAreaDesarrollo.Personal(Area);
+                Operador.SelectedValue = actor.id_usuario;
+            }
+            else
+            {
+                Operador.ItemsSource = new[]{ new AccesosAreaDesarrollo.Persona { Id=actor.id_usuario, Nombre=actor.nombre } };
+                Operador.SelectedIndex = 0;
+                Operador.IsEnabled = false;
+            }
+            MostrarOperador();
+            FlujoDisenoPruebas.OrdenesActualizadas += Cambiaron;
+            refresco.Start();
             CargarOrdenes();
+            tbBuscar.Focus();
         }
 
-        private void btnEnviar_Click(object sender, RoutedEventArgs e)
+        private void Window_Closed(object sender, EventArgs e)
         {
-            if (dgTrabajos.SelectedItem != null)
+            refresco.Stop();
+            FlujoDisenoPruebas.OrdenesActualizadas -= Cambiaron;
+        }
+
+        private void Cambiaron(object sender, EventArgs e) => Dispatcher.BeginInvoke(new Action(() => { if(IsLoaded)CargarOrdenes(); }));
+        private void btnCancelar_Click(object sender, RoutedEventArgs e) => Close();
+        private void btnMostrarTodas_Click(object sender, RoutedEventArgs e) { tbBuscar.Clear(); CargarOrdenes(); tbBuscar.Focus(); }
+
+        private void Operador_Cambio(object sender, SelectionChangedEventArgs e)
+        {
+            if (sesion?.AreaAutenticada == Area && Operador.SelectedValue is int id)
             {
-                if (MessageBox.Show("Desea enviar a entrega?", "ATENCION", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-                {
-                    InfoTallerImpresion info = new InfoTallerImpresion(this);
-                    info.ShowDialog();
-                }
+                var elegido = AccesosAreaDesarrollo.ElegirEnArea(sesion, id);
+                if (elegido != null) actor = elegido;
             }
-        }
-        public void EnviarOrden(bool Aplica, int IdLamina, int IdNegativo, Usuarios UsuarioGuarda)
-        {
-            using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
-            {
-                vOrdenesImpresion elegida = (vOrdenesImpresion)dgTrabajos.SelectedItem;
-                Ordenes orden = dbContext.Ordenes.Where(T => T.id_orden == elegida.id_orden).First();
-                orden.estado = "POR ENTREGAR";
-                orden.inicio_por_entregar = DateTime.Now.ToShortDateString();
-                dbContext.SaveChanges();
-
-                if (Aplica)
-                {
-                    Entity.InfoTaller info = new Entity.InfoTaller();
-                    info.IdUsuarioLamina = IdLamina;
-                    info.IdUsuarioNegativo = IdNegativo;
-                    info.Fecha = DateTime.Now;
-                    info.IdUsuarioGuarda = UsuarioGuarda.id_usuario;
-                    dbContext.InfoTaller.Add(info);
-                    dbContext.SaveChanges();
-                }
-
-                TrabajosPendientes = dbContext.vOrdenesImpresion.Where(T => T.estado == "IMPRESION").ToList();
-                dgTrabajos.ItemsSource = TrabajosPendientes;
-            }
+            MostrarOperador();
+            Botones();
         }
 
-        private void btnCancelar_Click(object sender, RoutedEventArgs e)
+        private void MostrarOperador()
         {
-            this.Close();
-        }
-
-        private void btnMostrarTodas_Click(object sender, RoutedEventArgs e)
-        {
-            tbBuscar.Text = "";
-            CargarOrdenes();
-        }
-
-        private void tbBuscar_KeyUp(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.Enter)
-            {
-                if (tbBuscar.Text.Length > 0)
-                {
-                    int x;
-                    if (int.TryParse(tbBuscar.Text, out x))
-                    {
-                        x = int.Parse(tbBuscar.Text);
-                        using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
-                        {
-                            TrabajosPendientes = dbContext.vOrdenesImpresion.AsNoTracking().Where(T => T.numero == x).ToList();
-                            dgTrabajos.ItemsSource = TrabajosPendientes;
-                        }
-                    }
-                    else
-                    {
-                        MessageBox.Show("No ha escrito un número de orden correcto.");
-                        tbBuscar.Text = "";
-                    }
-                }
-                else
-                {
-                    CargarOrdenes();
-                }
-            }
+            if (actor != null) Title = "Trabajos en Impresión · Colaborador activo: " + actor.nombre +
+                (EntornoAprobado.EsAislado ? " · ENTORNO DE PRUEBAS" : "");
         }
 
         public void CargarOrdenes()
         {
-            if (tbBuscar.Text.Length > 0)
+            try
             {
-                int x;
-                if (int.TryParse(tbBuscar.Text, out x))
+                var filas = ProduccionDesarrollo.Consultar(Area).Where(f=>f.Etapa==Area).ToList();
+                using(var db=new ImpresosBDEntities())
                 {
-                    x = int.Parse(tbBuscar.Text);
-                    using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
-                    {
-                        TrabajosPendientes = dbContext.vOrdenesImpresion.AsNoTracking().Where(T => T.numero == x).ToList();
-                        dgTrabajos.ItemsSource = TrabajosPendientes;
-                    }
+                    var anteriores = db.vOrdenesImpresion.AsNoTracking().Where(o=>o.estado==Area).ToList()
+                        .GroupBy(o=>o.id_orden).ToDictionary(g=>g.Key,g=>g.OrderByDescending(x=>x.id_impresion).First());
+                    trabajos=filas.Select(f=>new TrabajoTaller(f, anteriores.TryGetValue(f.Id,out var anterior)?anterior:null)).ToList();
                 }
-                else
-                {
-                    MessageBox.Show("No ha escrito un número de orden correcto.");
-                    tbBuscar.Text = "";
-                }
+                Mostrar();
             }
-            else
+            catch(Exception ex) { Aviso.Text=ex.GetBaseException().Message; }
+        }
+
+        private void Buscar_Cambio(object sender, TextChangedEventArgs e) { if(IsLoaded)Mostrar(); }
+
+        private void Buscar_Tecla(object sender, KeyEventArgs e)
+        {
+            if ((e.Key!=Key.Enter && e.Key!=Key.Down) || dgTrabajos.Items.Count==0) return;
+            if (dgTrabajos.SelectedIndex<0) dgTrabajos.SelectedIndex=0;
+            dgTrabajos.ScrollIntoView(dgTrabajos.SelectedItem);
+            dgTrabajos.UpdateLayout();
+            (dgTrabajos.ItemContainerGenerator.ContainerFromItem(dgTrabajos.SelectedItem) as DataGridRow)?.Focus();
+            e.Handled=true;
+        }
+
+        private void Mostrar()
+        {
+            int? id=Elegida?.Operacion.Id;
+            string filtro=tbBuscar.Text.Trim().TrimStart('#');
+            var filas=trabajos.Where(f=>MaterialesDesarrollo.CoincideMaterial(filtro,f.numero,f.Cliente,f.nombre_trabajo,f.Operacion.Especificaciones))
+                .OrderBy(f=>!string.IsNullOrWhiteSpace(f.fecha_fin)).ThenBy(f=>f.Operacion.Riesgo)
+                .ThenByDescending(f=>f.Operacion.Prioridad=="URGENTE").ThenBy(f=>f.Operacion.Id).ToList();
+            dgTrabajos.ItemsSource=filas;
+            dgTrabajos.SelectedItem=filas.FirstOrDefault(f=>f.Operacion.Id==id)??(filas.Count==1?filas[0]:null);
+            Botones();
+        }
+
+        private void Seleccion_Cambio(object sender, SelectionChangedEventArgs e)
+        {
+            Botones();
+            if (!ReferenceEquals(sender,dgTrabajos) || Historial==null) return;
+            var fila=Elegida?.Operacion;
+            try
             {
-                using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
+                Historial.ItemsSource=fila?.Version!=null?(System.Collections.IEnumerable)ProduccionDesarrollo.Historial(fila.Id,Area):
+                    Elegida?.Anterior?.id_impresion!=null?new[]{ "Inicio · "+Elegida.fecha_inicio+" "+Elegida.hora_inicio,
+                        "Fin · "+Elegida.fecha_fin+" "+Elegida.hora_fin }:null;
+            }
+            catch(Exception) { Aviso.Text="No se pudo consultar el historial del folio."; }
+        }
+
+        private bool Encargado => actor?.tipo=="ADMIN" || ProduccionDesarrollo.EsJefe(actor);
+        private bool AutoridadVigente => actor!=null && ProduccionDesarrollo.PuedeOperar(actor,Area) && AccesosAreaDesarrollo.Vigente(actor);
+
+        private void Botones()
+        {
+            if(btnEnviar==null||btnAsignar==null)return;
+            var p=Elegida?.Operacion;
+            bool propio=p?.ResponsableId!=null && p.ResponsableId==actor?.id_usuario;
+            bool operativo=p?.Version!=null;
+            bool sinCerrar=operativo&&!p.Fin.HasValue;
+            bool asignado=p?.ResponsableId.HasValue==true;
+            Responsable.IsEnabled=Encargado;
+            Responsable.ToolTip = Encargado ? "Selecciona al responsable del folio." :
+                "Para asignar a otro colaborador, entra con Administración o Jefatura de Producción.";
+            ToolTipService.SetShowOnDisabled(Responsable, true);
+            btnAsignar.IsEnabled=sinCerrar&&!asignado&&(Encargado?Responsable.SelectedValue is int:actor!=null);
+            btnAsignar.Content=Encargado?"Asignar":"Tomar";
+            btnDesasignar.IsEnabled=sinCerrar&&asignado&&Encargado;
+            btnReasignar.IsEnabled=sinCerrar&&asignado&&Encargado&&Responsable.SelectedValue is int destino&&destino!=p.ResponsableId;
+            // Mantener los botones accesibles para explicar por qué una acción está bloqueada.
+            btnIniciar.ToolTip = "Inicia el trabajo con el colaborador activo.";
+            btnTerminar.ToolTip = "Registra el fin del trabajo en el folio.";
+            btnMateriales.ToolTip = "Abre el registro de materiales del folio.";
+            btnEnviar.ToolTip = "Confirma el destino autorizado en Seguimiento.";
+        }
+
+        private bool ValidarFolio()
+        {
+            if (Elegida == null)
+            {
+                Aviso.Text = "Selecciona un folio de Impresión en la tabla.";
+                return false;
+            }
+            if (!AutoridadVigente)
+            {
+                Aviso.Text = "El colaborador activo no tiene permiso vigente en Impresión.";
+                return false;
+            }
+            return true;
+        }
+
+        private string Impedimento(string accion)
+        {
+            var p = Elegida.Operacion;
+            bool actual = p.Version != null;
+            var anterior = Elegida.Anterior;
+            int? responsable = actual ? p.ResponsableId : anterior?.id_usuario;
+            bool inicio = actual ? p.Inicio.HasValue : !string.IsNullOrWhiteSpace(anterior?.fecha_inicio);
+            bool fin = actual ? p.Fin.HasValue : !string.IsNullOrWhiteSpace(anterior?.fecha_fin);
+            switch (accion)
+            {
+                case "Iniciar":
+                    if (fin) return "El trabajo ya finalizó. Usa Enviar al siguiente proceso.";
+                    if (inicio) return "El trabajo ya está iniciado.";
+                    if (!responsable.HasValue && actor.tipo=="ADMIN") return "Asigna primero el folio a un impresor.";
+                    break;
+                case "Terminar":
+                    if (fin) return "El trabajo ya finalizó. Usa Enviar al siguiente proceso.";
+                    if (!inicio) return "Primero pulsa Iniciar trabajo.";
+                    break;
+            }
+            if (responsable.HasValue && responsable!=actor.id_usuario && !Encargado)
+                return "El trabajo pertenece a " + (string.IsNullOrWhiteSpace(p.Responsable)?"otro colaborador":p.Responsable) +
+                    ". Selecciónalo como colaborador activo o solicita una reasignación.";
+            return null;
+        }
+
+        private bool PuedeContinuar(string accion)
+        {
+            if(!ValidarFolio())return false;
+            string razon = Impedimento(accion);
+            if(razon==null)return true;
+            Aviso.Text=razon;
+            return false;
+        }
+
+        private void Asignacion_Click(object sender,RoutedEventArgs e)
+        {
+            string accion=(string)((Button)sender).Tag;
+            Ejecutar(accion=="Asignar"&&!Encargado?"Tomar":accion);
+        }
+
+        private void Ejecutar(string accion)
+        {
+            var fila=Elegida?.Operacion;
+            if(fila?.Version==null || !AutoridadVigente)return;
+            try
+            {
+                if(!ProduccionDesarrollo.Cambiar(fila,Area,actor,accion,Responsable.SelectedValue as int?,Motivo.Text,Maquina.Text))
+                { Aviso.Text="El folio cambió de estado o responsable. Actualiza y vuelve a seleccionar."; CargarOrdenes(); return; }
+                Aviso.Text="#" + fila.Folio + (accion=="Iniciar"?" · Trabajo en proceso.":accion=="Terminar"?" · Finalizado en Impresión. Ya puedes enviarlo.":" · " + accion + " registrada.");
+                Motivo.Clear();
+                CargarOrdenes();
+                if(accion=="Terminar" && Elegida?.Operacion.Inicio is DateTime inicio && Elegida.Operacion.Fin is DateTime fin)
+                    Aviso.Text+=" Duración: "+(fin-inicio).TotalMinutes.ToString("0.##")+" min.";
+                FlujoDisenoPruebas.NotificarCambio();
+            }
+            catch(Exception ex){Aviso.Text=ex.GetBaseException().Message;}
+        }
+
+        private void btnIniciar_Click(object sender,RoutedEventArgs e)
+        {
+            if (!PuedeContinuar("Iniciar")) return;
+            if (Elegida.Operacion.Version!=null) Ejecutar("Iniciar");
+            else RegistrarImpresionOriginal(false);
+        }
+
+        private void btnTerminar_Click(object sender,RoutedEventArgs e)
+        {
+            if (!PuedeContinuar("Terminar")) return;
+            if (Elegida.Operacion.Version!=null) Ejecutar("Terminar");
+            else RegistrarImpresionOriginal(true);
+        }
+
+        private void RegistrarImpresionOriginal(bool terminar)
+        {
+            int id = Elegida.Operacion.Id;
+            try
+            {
+                using (var db = new ImpresosBDEntities())
+                using (var tx = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
                 {
-                    TrabajosPendientes = dbContext.vOrdenesImpresion.AsNoTracking().Where(T => T.estado == "IMPRESION").ToList();
-                    dgTrabajos.ItemsSource = TrabajosPendientes;
+                    bool enImpresion = db.Database.SqlQuery<int>(
+                        "SELECT id_orden FROM dbo.Ordenes WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@p0 AND estado=N'IMPRESION' AND NOT EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WHERE id_orden=@p0 AND area=N'IMPRESION');",id).Any();
+                    if (!enImpresion) { Aviso.Text="El folio cambió de etapa. Actualiza la lista."; return; }
+                    var reg = db.Impresion.Where(x=>x.id_orden==id).OrderByDescending(x=>x.id_impresion).FirstOrDefault();
+                    var ahora = DateTime.Now;
+                    if (terminar)
+                    {
+                        if(reg==null || string.IsNullOrWhiteSpace(reg.fecha_inicio) || !string.IsNullOrWhiteSpace(reg.fecha_fin) ||
+                            (!Encargado && reg.id_usuario!=actor.id_usuario))
+                        { Aviso.Text="El responsable o el estado del folio cambió. Actualiza la lista."; return; }
+                        reg.fecha_fin=ahora.ToShortDateString();reg.hora_fin=ahora.ToString("HH:mm:ss");
+                    }
+                    else
+                    {
+                        if(reg!=null && (!string.IsNullOrWhiteSpace(reg.fecha_inicio) || !string.IsNullOrWhiteSpace(reg.fecha_fin) || (!Encargado && reg.id_usuario!=actor.id_usuario)))
+                        { Aviso.Text="El folio ya tiene un registro de Impresión. Actualiza la lista."; return; }
+                        if(reg==null)
+                        {
+                            reg=new Impresion{id_orden=id,id_usuario=actor.id_usuario,fecha_fin="",hora_fin="",notas=""};
+                            db.Impresion.Add(reg);
+                        }
+                        reg.fecha_inicio=ahora.ToShortDateString();reg.hora_inicio=ahora.ToString("HH:mm:ss");
+                        db.Ordenes.Single(x=>x.id_orden==id).inicio_impresion=ahora.ToString("yyyy-MM-dd");
+                    }
+                    db.SaveChanges();
+                    tx.Commit();
                 }
+                Aviso.Text=terminar?"Trabajo finalizado. Ya puedes enviarlo.":"Trabajo iniciado por "+actor.nombre+".";
+                CargarOrdenes();
+                FlujoDisenoPruebas.NotificarCambio();
+            }
+            catch(Exception ex){Aviso.Text=ex.GetBaseException().Message;}
+        }
+
+        private void Materiales_Click(object sender,RoutedEventArgs e)
+        {
+            var fila=Elegida?.Operacion;
+            if(!ValidarFolio())return;
+            try{MaterialesDesarrollo.Abrir(this,actor,Area,fila.Id,fila.Folio,"Movimiento");}
+            catch(Exception ex){Aviso.Text=ex.GetBaseException().Message;}
+        }
+
+        private void btnEnviar_Click(object sender,RoutedEventArgs e) => EnviarSeleccion();
+
+        private bool EnviarSeleccion()
+        {
+            var fila=Elegida?.Operacion;
+            if(!ValidarFolio())return false;
+            try
+            {
+                var destino=new SeguimientoOrdenes(actor).AbrirTransferenciaImpresion(this,fila.Id);
+                if(destino==null)return false;
+                Aviso.Text="#" + fila.Folio + " enviado a " + destino + ".";
+                CargarOrdenes();
+                return true;
+            }
+            catch(Exception ex){Aviso.Text=ex.GetBaseException().Message; return false;}
+        }
+
+        // Compatibilidad con la ficha original de lámina y negativo.
+        public void EnviarOrden(bool aplica,int idLamina,int idNegativo,Usuarios usuarioGuarda)
+        {
+            if(!AutoridadVigente)return;
+            if(!EnviarSeleccion() || !aplica)return;
+            using(var db=new ImpresosBDEntities())
+            {
+                db.InfoTaller.Add(new Entity.InfoTaller{IdUsuarioLamina=idLamina,IdUsuarioNegativo=idNegativo,
+                    Fecha=DateTime.Now,IdUsuarioGuarda=actor.id_usuario});
+                db.SaveChanges();
             }
         }
 
-        private void btnIniciar_Click(object sender, RoutedEventArgs e)
+        public sealed class TrabajoTaller
         {
-            if (dgTrabajos.SelectedItem != null)
-            {
-                vOrdenesImpresion elegida = (vOrdenesImpresion)dgTrabajos.SelectedItem;
-                UsuarioIniciaTermina inicia = new UsuarioIniciaTermina(elegida, this, "INICIA");
-                inicia.ShowDialog();
-            }
-            else
-            {
-                MessageBox.Show("No ha elegido una orden.");
-            }
-        }
-
-        private void btnTerminar_Click(object sender, RoutedEventArgs e)
-        {
-            if (dgTrabajos.SelectedItem != null)
-            {
-                vOrdenesImpresion elegida = (vOrdenesImpresion)dgTrabajos.SelectedItem;
-                if (elegida.id_impresion is null)
-                {
-                    MessageBox.Show("No es una orden con un trabajo iniciado.");
-                    return;
-                }
-                if (MessageBox.Show("Desea finalizar la orden y enviarla a terminado?", "ATENCION", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-                {
-                    using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
-                    {
-                        Impresion imp = dbContext.Impresion.Where(T => T.id_impresion == elegida.id_impresion).First();
-                        imp.fecha_fin = DateTime.Now.ToShortDateString();
-                        imp.hora_fin = DateTime.Now.ToShortTimeString();
-
-                        dbContext.SaveChanges();
-
-                        Ordenes Orden = dbContext.Ordenes.Where(T => T.id_orden == elegida.id_orden).First();
-
-                        Orden.estado = "TERMINADO";
-
-                        dbContext.SaveChanges();
-
-                        CargarOrdenes();
-                    }
-                }
-            }
-            else
-            {
-                MessageBox.Show("No ha elegido una orden.");
-            }
+            internal ProduccionDesarrollo.Fila Operacion {get;}
+            internal vOrdenesImpresion Anterior {get;}
+            internal TrabajoTaller(ProduccionDesarrollo.Fila fila,vOrdenesImpresion anterior){Operacion=fila;Anterior=anterior;}
+            public DateTime? FechaComprometida => Operacion.FechaEntrega;
+            public int? DiasRestantes => SemaforoEntrega.Restantes(FechaComprometida);
+            public string AlertaEntrega => SemaforoEntrega.Calcular(FechaComprometida,false).Texto;
+            public string ColorEntrega => SemaforoEntrega.Calcular(FechaComprometida,false).Color;
+            public string numero => Operacion.Folio;
+            public string solicitante => Operacion.Solicita;
+            public string quien_recibio => Operacion.Recibio;
+            public string nombre_trabajo => Operacion.Trabajo;
+            public int? cantidad => Operacion.Cantidad;
+            public string Cliente => Operacion.Cliente;
+            public string Responsable => Operacion.Responsable;
+            public string Estado => Operacion.Estado;
+            public string notas => Operacion.Notas==""?Anterior?.notas:Operacion.Notas;
+            public string fecha_inicio => Operacion.Inicio?.ToString("dd/MM/yyyy")??(Operacion.Version==null?Anterior?.fecha_inicio:null);
+            public string hora_inicio => Operacion.Inicio?.ToString("HH:mm:ss")??(Operacion.Version==null?Anterior?.hora_inicio:null);
+            public string fecha_fin => Operacion.Fin?.ToString("dd/MM/yyyy")??(Operacion.Version==null?Anterior?.fecha_fin:null);
+            public string hora_fin => Operacion.Fin?.ToString("HH:mm:ss")??(Operacion.Version==null?Anterior?.hora_fin:null);
         }
     }
 }

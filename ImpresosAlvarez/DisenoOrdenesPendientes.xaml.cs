@@ -1,32 +1,459 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
+using System.Windows.Threading;
+using OrdenTablero = ImpresosAlvarez.FlujoDisenoPruebas.OrdenTablero;
 
 namespace ImpresosAlvarez
 {
-    /// <summary>
-    /// Lógica de interacción para DisenoOrdenesPendientes.xaml
-    /// </summary>
     public partial class DisenoOrdenesPendientes : Window
     {
-        public DisenoOrdenesPendientes()
+        private readonly DispatcherTimer reloj = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private readonly DispatcherTimer consulta = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        private readonly DispatcherTimer rotacionTv = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
+        private int paginaTv, paginasTv = 1;
+        private List<OrdenTablero> datos = new List<OrdenTablero>();
+        private OrdenTablero seleccion;
+        private bool consultando, operando, dibujando, completa;
+        private int versionHistorial;
+        private ListBox[] listas;
+
+        private readonly string actor;
+        internal int? IdUsuario { get; set; }
+        private readonly bool supervision;
+        private bool cerrada, refrescoPendiente;
+
+        internal DisenoOrdenesPendientes(string actor) : this(actor, false) { }
+
+        internal DisenoOrdenesPendientes(string actor, bool supervision)
         {
+            this.actor = actor;
+            this.supervision = supervision;
             InitializeComponent();
+            PerfilActual.Text = supervision ? "Supervisión" : actor;
+            ControlesOperativos.Visibility = supervision ? Visibility.Collapsed : Visibility.Visible;
+            Title = (supervision ? "Impresos Álvarez · Supervisión de Diseño" : "Impresos Álvarez · Operación de Diseño") + SufijoEntorno;
+            Cabecera.Text = "Impresos Álvarez · Diseño y Plotter" + SufijoEntorno;
+            listas = new[] { Pendientes, Jorge, Mireya, Giovanni };
+            if(!supervision)foreach(var lista in listas)MenuReimpresion.Agregar(lista,f=>((Fila)f).Orden.Numero);
+            Asignado.ItemsSource = supervision ? FlujoDisenoPruebas.Disenadores : FlujoDisenoPruebas.DisenadoresAsignables();
+            if (Asignado.Items.Contains(actor)) Asignado.SelectedItem = actor;
+            else Asignado.SelectedIndex = 0;
+            reloj.Tick += (o, e) => Reloj.Text = DateTime.Now.ToString("dd MMM · HH:mm:ss", FlujoDisenoPruebas.Cultura);
+            consulta.Tick += async (o, e) => { if (!operando) await Actualizar(); };
+            rotacionTv.Tick += (o, e) =>
+            {
+                paginaTv = (paginaTv + 1) % paginasTv;
+                MostrarTv();
+            };
         }
 
-        private void Window_Loaded(object sender, RoutedEventArgs e)
-        {
+        private string Actor { get { return actor; } }
+        private string Vista { get { return (Area.SelectedItem as ComboBoxItem)?.Tag as string; } }
 
+        private string EstadoVista => (FiltroEstado?.SelectedItem as ComboBoxItem)?.Tag as string ?? "Activas";
+
+        private string TipoVisible => (FiltroTipoDiseno?.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+
+        private static bool PendienteDeIncorporar(OrdenTablero orden) => !EntornoAprobado.EsAislado &&
+            !orden.Operativa && orden.Departamento == "DISEÑO";
+
+        private static string NombreConexion => EntornoAprobado.EsAislado ? "LocalDB" : "SQL Server";
+        private static string SufijoEntorno => EntornoAprobado.EsAislado ? " · ENTORNO DE PRUEBAS" : "";
+
+        private void Productividad_Click(object sender, RoutedEventArgs e)
+        {
+            try { ClasificacionDiseno.Productividad(this, Vista); }
+            catch (Exception ex) { MessageBox.Show(this, ex.GetBaseException().Message, "Productividad de Diseño"); }
+        }
+
+        private List<OrdenTablero> OrdenesVisibles()
+        {
+            string estado = EstadoVista;
+            return datos.Where(o => o.Area == Vista && Coincide(o, Buscar.Text) &&
+                (TipoVisible == "" || o.TipoDiseno == TipoVisible) &&
+                (estado == "Todos" || (estado == "Activas" ? (o.Operativa && o.Estado != "Terminada") || PendienteDeIncorporar(o) :
+                 estado == "Por transferir" ? o.Departamento == "DISEÑO" && o.Responsable != "" &&
+                     (o.Estado == "Asignada" || o.Estado == "En proceso" || o.Estado == "Terminada") : o.Estado == estado))).ToList();
+        }
+
+        private async void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            FlujoDisenoPruebas.OrdenesActualizadas += AlCambiarOrdenes;
+            reloj.Start();
+            consulta.Start();
+            Reloj.Text = DateTime.Now.ToString("dd MMM · HH:mm:ss", FlujoDisenoPruebas.Cultura);
+            Aviso.Text = supervision ? "Consulta y supervisión. Selecciona una orden para ver sus tiempos y movimientos."
+                : EntornoAprobado.EsAislado ? "Las acciones se habilitan solo para órdenes de prueba y según el perfil."
+                : "Las asignaciones requieren un perfil autorizado y que la orden esté incorporada al flujo.";
+            await Actualizar();
+        }
+
+        private void Window_Closed(object sender, EventArgs e)
+        {
+            cerrada = true;
+            FlujoDisenoPruebas.OrdenesActualizadas -= AlCambiarOrdenes;
+            reloj.Stop();
+            consulta.Stop();
+            rotacionTv.Stop();
+        }
+
+        private void AlCambiarOrdenes(object sender, EventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(async () => await Actualizar()));
+        }
+
+        private async Task Actualizar()
+        {
+            if (cerrada) return;
+            if (consultando) { refrescoPendiente = true; return; }
+            consultando = true;
+            try
+            {
+                datos = await Task.Run(() => FlujoDisenoPruebas.CargarDiseno());
+                if (cerrada) return;
+                Mostrar();
+                Conexion.Text = NombreConexion + " · " + DateTime.Now.ToString("HH:mm:ss");
+            }
+            catch (Exception)
+            {
+                Conexion.Text = NombreConexion + " · consulta no disponible";
+                Aviso.Text = "No se pudo consultar la base de desarrollo. Se conservan los últimos datos.";
+            }
+            finally
+            {
+                consultando = false;
+                if (refrescoPendiente && !cerrada)
+                {
+                    refrescoPendiente = false;
+                    await Actualizar();
+                }
+            }
+        }
+
+        private async void Actualizar_Click(object sender, RoutedEventArgs e) { await Actualizar(); }
+        private void Filtro_Cambio(object sender, SelectionChangedEventArgs e)
+        {
+            if (!IsLoaded) return;
+            if (ReferenceEquals(sender, FiltroTipoDiseno) && TipoVisible == ClasificacionDiseno.SinClasificar && EstadoVista == "Activas")
+                FiltroEstado.SelectedItem = TodosEstados;
+            paginaTv = 0;
+            Mostrar();
+        }
+        private void Buscar_Cambio(object sender, TextChangedEventArgs e) { if (IsLoaded) Mostrar(); }
+        private void Perfil_Cambio(object sender, SelectionChangedEventArgs e) { if (IsLoaded) Botones(); }
+
+        private void Mostrar()
+        {
+            if (listas == null || Vista == null) return;
+            var ordenes = OrdenesVisibles();
+            var alcance = datos.Where(o => o.Area == Vista && Coincide(o, Buscar.Text)).ToList();
+            ConteosTipoDiseno.Text = string.Join("    ", ClasificacionDiseno.Tipos.Concat(new[]{ClasificacionDiseno.SinClasificar}).Select(tipo =>
+            {
+                var grupo = alcance.Where(o => o.TipoDiseno == tipo).ToList();
+                return tipo + " " + string.Join("/", new[]{"Pendiente","Asignada","En proceso","Terminada"}.Select(e => grupo.Count(o=>o.Estado==e)));
+            })) + "  ·  Pendientes / asignadas / en proceso / terminadas";
+            IndicadorPendiente.Text = "Sin asignar · " + ordenes.Count(o => o.Estado == "Pendiente");
+            int porIncorporar = ordenes.Count(PendienteDeIncorporar);
+            if (porIncorporar > 0) IndicadorPendiente.Text += " · Por incorporar " + porIncorporar;
+            IndicadorAsignado.Text = "Asignadas · " + ordenes.Count(o => o.Estado == "Asignada");
+            IndicadorProceso.Text = "En proceso · " + ordenes.Count(o => o.Estado == "En proceso");
+            IndicadorVencido.Text = "Vencidas · " + ordenes.Count(o => o.Estado != "Terminada" && o.Entrega < DateTime.Today);
+            IndicadorTerminado.Text = "Terminadas · " + ordenes.Count(o => o.Estado == "Terminada");
+            if (completa) { MostrarTv(); return; }
+            var visibles = ordenes
+                .Select(o => new Fila(o))
+                .OrderBy(f => !f.Orden.Operativa)
+                .ThenBy(f => f.Orden.Estado == "Terminada")
+                .ThenBy(f => f.Riesgo)
+                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
+                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
+                .ThenByDescending(f => f.Orden.Id).ToList();
+
+            int seleccionado = seleccion?.Id ?? 0;
+            dibujando = true;
+            try
+            {
+                Llenar(Pendientes,TituloPendientes,"Cola general",visibles.Where(f => !FlujoDisenoPruebas.Disenadores.Contains(f.Orden.Responsable)));
+                Llenar(Jorge,TituloJorge,"Jorge",visibles.Where(f => f.Orden.Responsable == "Jorge"));
+                Llenar(Mireya,TituloMireya,"Mireya",visibles.Where(f => f.Orden.Responsable == "Mireya"));
+                Llenar(Giovanni,TituloGiovanni,"Giovanni",visibles.Where(f => f.Orden.Responsable == "Giovanni"));
+                foreach (var lista in listas)
+                {
+                    var fila = ((IEnumerable<Fila>)lista.ItemsSource).FirstOrDefault(f => f.Orden.Id == seleccionado);
+                    if (fila != null) lista.SelectedItem = fila;
+                }
+                seleccion = visibles.FirstOrDefault(f => f.Orden.Id == seleccionado)?.Orden;
+            }
+            finally { dibujando = false; }
+            Detalles();
+        }
+
+        private static bool Coincide(OrdenTablero orden, string filtro)
+        {
+            filtro = (filtro ?? "").Trim().TrimStart('#');
+            if (filtro == "") return true;
+            var comparador = FlujoDisenoPruebas.Cultura.CompareInfo;
+            return new[] { orden.Numero, orden.Cliente, orden.Trabajo, orden.Descripcion }.Any(valor =>
+                comparador.IndexOf(valor, filtro, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+        }
+
+        private static void Llenar(ListBox lista, TextBlock titulo, string nombre, IEnumerable<Fila> ordenes)
+        {
+            var filas = ordenes.ToList();
+            lista.ItemsSource = filas;
+            titulo.Text = nombre + " · " + filas.Count +
+                (nombre == "Cola general" ? "" : " · " + filas.Count(f => f.Orden.DiaFin == DateTime.Today) + " terminadas hoy");
+        }
+
+        private void Orden_Seleccionada(object sender, SelectionChangedEventArgs e)
+        {
+            if (dibujando) return;
+            var lista = (ListBox)sender;
+            if (lista.SelectedItem is Fila fila)
+            {
+                dibujando = true;
+                try { foreach (var otra in listas) if (!ReferenceEquals(otra, lista)) otra.UnselectAll(); }
+                finally { dibujando = false; }
+                seleccion = fila.Orden;
+            }
+            else seleccion = null;
+            Detalles();
+        }
+
+        private async void Detalles()
+        {
+            Botones();
+            var orden = seleccion;
+            int peticion = ++versionHistorial;
+            Historial.ItemsSource = null;
+            if (orden == null)
+            {
+                DetalleSeleccion.Text = "Selecciona una orden para ver el responsable y el historial.";
+                return;
+            }
+            string responsable = !orden.Operativa ? "No registrado" : orden.Responsable == "" ? "Sin asignar" : orden.Responsable;
+            DetalleSeleccion.Text = "#" + orden.Numero + " · " + orden.Estado +
+                (orden.Asignada.HasValue ? " · Asignación " + orden.Asignada.Value.ToString("dd/MM HH:mm:ss") : "") +
+                (orden.Inicio.HasValue ? " · Inicio histórico " + orden.Inicio.Value.ToString("dd/MM HH:mm") : "") +
+                (orden.Fin.HasValue ? " · Fin " + orden.Fin.Value.ToString("dd/MM HH:mm") : "") +
+                (orden.Estado == "Terminada" ? " · Responsable al cerrar " : " · Responsable actual ") + responsable +
+                (orden.Participante == "" ? "" : " · Último participante histórico " + orden.Participante) +
+                (orden.Descripcion == "" ? "" : " · " + orden.Descripcion);
+            try
+            {
+                var historial = await Task.Run(() => FlujoDisenoPruebas.Historial(orden));
+                if (peticion == versionHistorial) Historial.ItemsSource = historial;
+            }
+            catch (Exception)
+            {
+                if (peticion == versionHistorial) Aviso.Text = "No se pudo consultar el historial de la orden.";
+            }
+        }
+
+        private bool Encargado => Actor == FlujoDisenoPruebas.Encargado || Actor == ProduccionDesarrollo.Mele;
+
+        private bool PuedeEnviar =>
+            seleccion?.Departamento == "DISEÑO" && (!seleccion.Operativa ||
+            (seleccion.Responsable != "" &&
+            (seleccion.Estado == "Asignada" || seleccion.Estado == "En proceso" || seleccion.Estado == "Terminada") &&
+            (Encargado || seleccion.Responsable == Actor)));
+
+        private void Botones()
+        {
+            if (Asignar == null || Desasignar == null || Motivo == null || EnviarSiguiente == null || MaterialesFolio == null) return;
+            bool activa = !supervision && !completa && !operando && seleccion?.Operativa == true && seleccion.Departamento == "DISEÑO";
+            string estado = seleccion?.Estado;
+            Asignado.IsEnabled = !supervision && Encargado;
+            Asignar.IsEnabled = activa && estado == "Pendiente" && (Encargado ? Asignado.SelectedItem != null : Asignado.Items.Contains(Actor));
+            bool cambiar = activa && Encargado && (estado == "Asignada" || estado == "En proceso");
+            Reasignar.IsEnabled = cambiar && Asignado.SelectedItem is string nuevo && nuevo != seleccion.Responsable;
+            Desasignar.IsEnabled = cambiar;
+            Motivo.IsEnabled = cambiar;
+            MaterialesFolio.IsEnabled = activa;
+            EnviarSiguiente.IsEnabled = !supervision && !completa && !operando && PuedeEnviar;
+            EnviarSiguiente.ToolTip = EnviarSiguiente.IsEnabled ? "Abre Seguimiento y cierra Diseño al confirmar el destino." :
+                seleccion == null ? "Selecciona un folio de Diseño o Plotter." :
+                seleccion.Departamento != "DISEÑO" ? "Este folio ya salió de Diseño." :
+                seleccion.Responsable == "" ? "Asigna el folio a un diseñador." :
+                "Puede enviar el diseñador responsable o Jefatura.";
+        }
+
+        private async void EnviarSiguiente_Click(object sender, RoutedEventArgs e)
+        {
+            if (supervision || completa || operando || !PuedeEnviar || !(Owner is MainWindow principal)) return;
+            int id = seleccion.Id;
+            string folio = seleccion.Numero;
+            operando = true;
+            Botones();
+            try
+            {
+                var seguimiento = new SeguimientoOrdenes(principal.CurrentUser);
+                string destino = seguimiento.AbrirTransferenciaDiseno(this, id);
+                if (destino == null) return;
+                Aviso.Text = "#" + folio + " · Diseño cerrado y enviado a " + destino + ".";
+                await Actualizar();
+            }
+            catch (Exception ex) { Aviso.Text = ex.GetBaseException().Message; }
+            finally { operando = false; Botones(); }
+        }
+
+        private async void Accion_Click(object sender, RoutedEventArgs e)
+        {
+            if (supervision || completa || operando || seleccion == null) return;
+            var orden = seleccion;
+            string accion = (string)((Button)sender).Tag;
+            string actor = Actor;
+            string nuevo = accion == "Asignar" && !Encargado ? actor : Asignado.SelectedItem as string;
+            string motivo = Motivo.Text.Trim();
+            if ((accion == "Reasignar" || accion == "Desasignar") && motivo == "")
+            {
+                Aviso.Text = "Escribe el motivo de la operación.";
+                Motivo.Focus();
+                return;
+            }
+            operando = true;
+            Botones();
+            try
+            {
+                var usuario = (Owner as MainWindow)?.CurrentUser;
+                bool aceptada = await Task.Run(() =>
+                {
+                    if (!AccesosAreaDesarrollo.Vigente(usuario))
+                        throw new InvalidOperationException("Identidad sin permiso vigente. Vuelve a iniciar sesión.");
+                    return FlujoDisenoPruebas.Cambiar(orden, actor, accion, nuevo, motivo, IdUsuario);
+                });
+                string confirmacion = accion + " registrada.";
+                Aviso.Text = aceptada ? "#" + orden.Numero + " · " + confirmacion : "La orden cambió o la acción ya se aplicó. Selecciónala de nuevo.";
+                if (aceptada)
+                {
+                    Motivo.Clear();
+                    FlujoDisenoPruebas.NotificarCambio();
+                }
+                else await Actualizar();
+            }
+            catch (Exception ex) { Aviso.Text = "No se aplicó la acción. " + ex.Message; }
+            finally { operando = false; Botones(); }
+        }
+
+        private void Materiales_Click(object sender,RoutedEventArgs e)
+        {
+            if(supervision||completa||seleccion?.Operativa!=true||seleccion.Departamento!="DISEÑO"||!(Owner is MainWindow principal))return;
+            try{MaterialesDesarrollo.Abrir(this,principal.CurrentUser,seleccion.Area=="Plotter"?"PLOTTER":"DISEÑO",seleccion.Id,seleccion.Numero,"Movimiento");}
+            catch(Exception ex){Aviso.Text=ex.GetBaseException().Message;}
+        }
+
+        private void Completa_Click(object sender, RoutedEventArgs e) { AlternarPantalla(); }
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.F11 || (completa && e.Key == Key.Escape))
+            {
+                AlternarPantalla();
+                e.Handled = true;
+            }
+        }
+        private void AlternarPantalla()
+        {
+            completa = !completa;
+            WindowState = WindowState.Normal;
+            WindowStyle = completa ? WindowStyle.None : WindowStyle.SingleBorderWindow;
+            WindowState = WindowState.Maximized;
+            Herramientas.Visibility = Acciones.Visibility = ColumnasArea.Visibility = completa ? Visibility.Collapsed : Visibility.Visible;
+            ColumnasTv.Visibility = PieTv.Visibility = completa ? Visibility.Visible : Visibility.Collapsed;
+            Cabecera.Text = (completa ? "Impresos Álvarez · " + (Vista == "Plotter" ? "Plotter" : "Diseño gráfico")
+                : "Impresos Álvarez · Diseño y Plotter") + SufijoEntorno;
+            Cabecera.FontSize = completa ? 24 : 19;
+            foreach (var indicador in new[] { IndicadorPendiente, IndicadorAsignado, IndicadorProceso, IndicadorVencido, IndicadorTerminado })
+                indicador.FontSize = completa ? 24 : 16;
+            paginaTv = 0;
+            if (completa) rotacionTv.Start();
+            else rotacionTv.Stop();
+            Mostrar();
+        }
+
+        private void ColumnasTv_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (completa) MostrarTv();
+        }
+
+        private void MostrarTv()
+        {
+            if (!completa || TvLista3 == null) return;
+            var ordenes = OrdenesVisibles();
+            var cola = ordenes.Select(o => new Fila(o))
+                .OrderBy(f => f.Riesgo)
+                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
+                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue).ThenBy(f => f.Orden.Id).ToList();
+            var responsables = new[] { "", "Jorge", "Mireya", "Giovanni" };
+            var titulos = new[] { TvTitulo0, TvTitulo1, TvTitulo2, TvTitulo3 };
+            var listasTv = new[] { TvLista0, TvLista1, TvLista2, TvLista3 };
+            var columnas = responsables.Select(persona => cola.Where(f => persona == "" ? !FlujoDisenoPruebas.Disenadores.Contains(f.Orden.Responsable) : f.Orden.Responsable == persona).ToList()).ToArray();
+            int capacidad = Math.Max(1, (int)((ColumnasTv.ActualHeight - 70) / 138));
+            paginasTv = Math.Max(1, (columnas.Max(c => c.Count) + capacidad - 1) / capacidad);
+            paginaTv = Math.Min(paginaTv, paginasTv - 1);
+            for (int i = 0; i < responsables.Length; i++)
+            {
+                string persona = responsables[i];
+                int cantidad = columnas[i].Count;
+                if (i == 0) titulos[i].Text = "Cola general · " + cantidad;
+                else
+                {
+                    int terminadas = ordenes.Count(o => o.Responsable == persona && o.DiaFin == DateTime.Today);
+                    titulos[i].Text = persona + " · " + cantidad + " | Hoy " + terminadas;
+                }
+                listasTv[i].ItemsSource = columnas[i].Skip(paginaTv * capacidad).Take(capacidad).ToList();
+            }
+
+            EstadoTv.Text = "Página " + (paginaTv + 1) + " de " + paginasTv + "   ·   " +
+                EstadoVista + (TipoVisible == "" ? "" : " · "+TipoVisible) + "   ·   " + cola.Count + " órdenes   ·   F11 o Esc para salir";
+        }
+
+        public sealed class Fila
+        {
+            internal OrdenTablero Orden { get; }
+            internal int Riesgo { get; }
+            public string Encabezado => "#" + Orden.Numero + " · " + Orden.Modalidad;
+            public string Trabajo => Orden.Trabajo;
+            public string Cliente => Orden.Cliente;
+            public string Descripcion => Orden.Descripcion;
+            public string Clasificacion => Orden.TipoDiseno;
+            public string ColorClasificacion => Clasificacion == "SIN CAMBIOS" ? "#C9EBD3" :
+                Clasificacion == "CON CAMBIOS" ? "#FAE6A6" : Clasificacion == "DISEÑO NUEVO" ? "#CCE3FD" : "#E0E3E8";
+            public string Detalle => (Orden.Operativa ? (Orden.EsperaAutorizacion ? "En espera de autorización" : Orden.Estado) + " · " + Orden.Area :
+                PendienteDeIncorporar(Orden) ? "En Diseño · pendiente de incorporar al flujo" : "Histórica · solo consulta") +
+                (Orden.Entrega.HasValue ? " · Entrega " + Orden.Entrega.Value.ToString("dd/MM/yyyy") : "") +
+                (Orden.Ingreso.HasValue ? " · " + Math.Max(0, (DateTime.Today - Orden.Ingreso.Value.Date).Days) + " d transcurridos" : "") +
+                TiempoTrabajo + (Orden.Prioridad == "" ? "" : " · " + Orden.Prioridad);
+            public string ResumenTv => (Orden.EsperaAutorizacion ? "Espera cliente" : Orden.Estado) +
+                (Orden.Entrega.HasValue ? " · Entrega " + Orden.Entrega.Value.ToString("dd/MM") : "") +
+                (Orden.Ingreso.HasValue ? " · " + Math.Max(0, (DateTime.Today - Orden.Ingreso.Value.Date).Days) + " d en área" : "");
+            private string TiempoTrabajo
+            {
+                get
+                {
+                    if (!Orden.Asignada.HasValue) return "";
+                    var lapso = (Orden.Fin ?? DateTime.Now) - Orden.Asignada.Value;
+                    if (lapso < TimeSpan.Zero) return "";
+                    return " · " + (Orden.Fin.HasValue ? "Asignación a cierre " : "Desde asignación ") +
+                        (lapso.TotalHours >= 1 ? (int)lapso.TotalHours + " h " : "") + lapso.Minutes + " min";
+                }
+            }
+            public string Semaforo { get; }
+            public string Color { get; }
+
+            internal Fila(OrdenTablero orden)
+            {
+                Orden = orden;
+                var entrega = SemaforoEntrega.Calcular(orden.Entrega, orden.Estado == "Terminada");
+                Riesgo = entrega.Orden;
+                Semaforo = entrega.Texto;
+                Color = entrega.Color;
+            }
         }
     }
 }

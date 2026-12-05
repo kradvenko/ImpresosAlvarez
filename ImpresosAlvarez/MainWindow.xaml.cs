@@ -28,6 +28,9 @@ namespace ImpresosAlvarez
     public partial class MainWindow : Window
     {
         public Usuarios CurrentUser;
+        private TablerosAreas tablerosAreas;
+        private DisenoOrdenesPendientes disenoPruebas;
+
         public MainWindow()
         {
             InitializeComponent();
@@ -35,42 +38,44 @@ namespace ImpresosAlvarez
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            if (EntornoAprobado.EsAislado)
+            {
+                Title = "Impresos Álvarez · ENTORNO DE PRUEBAS";
+                lblVersion.Content = "ENTORNO DE PRUEBAS";
+            }
+            else
+            {
+                Actualizaciones.Actualizacion11();
+                try
+                {
+                    string versionVar = ApplicationDeployment.CurrentDeployment.CurrentVersion.ToString();
+                    lblVersion.Content = "Versión: " + versionVar;
+                }
+                catch (Exception)
+                {
+                    lblVersion.Content = "Versión: Desconocida";
+                }
+            }
 
-            //04/01/2023
-            //Actualizaciones.Actualizacion1();
-            //15/06/2025
-            //Actualizaciones.Actualizacion2();
-            //08/10/2025
-            //Actualizaciones.Actualizacion3();
-            //10/12/2025
-            //Actualizaciones.Actualizacion4();
-            //05/08/2026
-            //Actualizaciones.Actualizacion5();
-            //03/09/2026
-            //Actualizaciones.Actualizacion6();
-            //17/09/2026            
-            //Actualizaciones.Actualizacion8();
-            //Actualizaciones.Actualizacion9();
-            //27/09/2026
-            //Actualizaciones.Actualizacion10();
-            //04/01/2026
-            Actualizaciones.Actualizacion11();
-            Login login = new Login(this);
-            login.ShowDialog();
-            try
+            Login login = new Login(this) { Owner = this };
+            if (login.ShowDialog() != true)
             {
-                string versionVar = ApplicationDeployment.CurrentDeployment.CurrentVersion.ToString();
-                lblVersion.Content = "Versión: " + versionVar;
+                Close();
             }
-            catch (Exception ex)
-            {
-                lblVersion.Content = "Versión: Desconocida";
-            }
+        }
+
+        internal void CambiarSesion(Usuarios usuario)
+        {
+            foreach (var hija in OwnedWindows.Cast<Window>().ToArray())
+                if (!(hija is Login)) hija.Close();
+            CurrentUser = usuario;
+            SetMainWindow();
         }
 
         public void SetMainWindow()
         {
-            switch (CurrentUser.tipo)
+            gAdministracion.Visibility = Visibility.Hidden;
+            switch (CurrentUser?.tipo)
             {
                 case "ADMIN":
                     btnRecepcion.Visibility = Visibility.Visible;
@@ -100,6 +105,21 @@ namespace ImpresosAlvarez
                     gImpresion.Visibility = Visibility.Hidden;
                     gTerminado.Visibility = Visibility.Hidden;
                     gDiseno.Visibility = Visibility.Hidden;
+                    gInventario.Visibility = Visibility.Hidden;
+                    break;
+                case "DISEÑO":
+                    btnRecepcion.Visibility = Visibility.Hidden;
+                    btnDiseno.Visibility = Visibility.Visible;
+                    btnImpresion.Visibility = Visibility.Hidden;
+                    btnTerminado.Visibility = Visibility.Hidden;
+                    btnInventario.Visibility = Visibility.Hidden;
+                    btnContabilidad.Visibility = Visibility.Hidden;
+                    btnAdministracion.Visibility = Visibility.Hidden;
+
+                    gRecepcion.Visibility = Visibility.Hidden;
+                    gImpresion.Visibility = Visibility.Hidden;
+                    gTerminado.Visibility = Visibility.Hidden;
+                    gDiseno.Visibility = Visibility.Visible;
                     gInventario.Visibility = Visibility.Hidden;
                     break;
                 case "INVENTARIO":
@@ -147,6 +167,12 @@ namespace ImpresosAlvarez
                     gDiseno.Visibility = Visibility.Hidden;
                     gInventario.Visibility = Visibility.Hidden;
                     break;
+                case ProduccionDesarrollo.Jefe:
+                    btnRecepcion.Visibility = btnInventario.Visibility = btnContabilidad.Visibility = btnAdministracion.Visibility = Visibility.Hidden;
+                    btnDiseno.Visibility = btnImpresion.Visibility = btnTerminado.Visibility = Visibility.Visible;
+                    gRecepcion.Visibility = gInventario.Visibility = gImpresion.Visibility = gTerminado.Visibility = Visibility.Hidden;
+                    gDiseno.Visibility = Visibility.Visible;
+                    break;
                 case "TALLER":
                     btnRecepcion.Visibility = Visibility.Hidden;
                     btnDiseno.Visibility = Visibility.Hidden;
@@ -166,57 +192,60 @@ namespace ImpresosAlvarez
                     break;
             }
 
-            try
+            if (MaterialesDesarrollo.ConsultarInventario(CurrentUser)) btnInventario.Visibility = Visibility.Visible;
+            if (CurrentUser?.tipo == "TALLER" || CurrentUser?.tipo == "IMPRESION")
             {
-                string curFile = @"C:\Impresos\Facturacion\XML_4_0_Template_Cancelacion.xml";
-                //MessageBox.Show(File.Exists(curFile) ? "File exists." : "File does not exist.");
-                if (!File.Exists(curFile))
-                {
-                    using (var client = new WebClient())
-                    {
-                        client.DownloadFile("http://impresosalvarez.atwebpages.com/XML_4_0_Template_Cancelacion.xml", @"C:\Impresos\Facturacion\XML_4_0_Template_Cancelacion.xml");
-                    }
-                }
-
-                string orden2File = @"C:\Impresos\orden2File.png";
-                if (!File.Exists(orden2File))
-                {
-                    using (var client = new WebClient())
-                    {
-                        client.DownloadFile("http://impresosalvarez.atwebpages.com/orden2File.png", @"C:\Impresos\orden2File.png");
-                    }
-                }
-                /*
-                string excelFile = @"C:\Impresos\File.xlsx";
-                if (!File.Exists(excelFile))
-                {
-                    using (var client = new WebClient())
-                    {
-                        client.DownloadFile("http://impresosalvarez.atwebpages.com/File.xlsx", @"C:\Impresos\File.xlsx");
-                    }
-                }
-                */
-
-                string logoFile = @"C:\Impresos\Logo\Logo.png";
-                var logoDir = System.IO.Path.GetDirectoryName(logoFile);
-                if (!string.IsNullOrEmpty(logoDir))
-                {
-                    Directory.CreateDirectory(logoDir);
-                }
-                if (!File.Exists(logoFile))
-                {
-                    using (var client = new WebClient())
-                    {
-                        client.DownloadFile("http://impresosalvarez.atwebpages.com/Logo/Logo.png", @"C:\Impresos\Logo\Logo.png");
-                    }
-                }
-
+                btnImpresion.Visibility = Visibility.Visible;
+                gImpresion.Visibility = Visibility.Visible;
             }
-            catch (Exception exc)
+            if (CurrentUser?.tipo == "TERMINADO") btnTerminado.Visibility = Visibility.Visible;
+            if (CurrentUser?.tipo == "TALLER") btnTerminado.Visibility = Visibility.Visible;
+
+            if (!EntornoAprobado.EsAislado)
             {
-                MessageBox.Show(exc.Message);
+                try
+                {
+                    string curFile = @"C:\Impresos\Facturacion\XML_4_0_Template_Cancelacion.xml";
+                    if (!File.Exists(curFile))
+                    {
+                        var curDir = System.IO.Path.GetDirectoryName(curFile);
+                        if (!string.IsNullOrEmpty(curDir)) Directory.CreateDirectory(curDir);
+                        using (var client = new WebClient())
+                        {
+                            client.DownloadFile("http://impresosalvarez.atwebpages.com/XML_4_0_Template_Cancelacion.xml", curFile);
+                        }
+                    }
+
+                    string orden2File = @"C:\Impresos\orden2File.png";
+                    if (!File.Exists(orden2File))
+                    {
+                        var orden2Dir = System.IO.Path.GetDirectoryName(orden2File);
+                        if (!string.IsNullOrEmpty(orden2Dir)) Directory.CreateDirectory(orden2Dir);
+                        using (var client = new WebClient())
+                        {
+                            client.DownloadFile("http://impresosalvarez.atwebpages.com/orden2File.png", orden2File);
+                        }
+                    }
+
+                    string logoFile = @"C:\Impresos\Logo\Logo.png";
+                    var logoDir = System.IO.Path.GetDirectoryName(logoFile);
+                    if (!string.IsNullOrEmpty(logoDir))
+                    {
+                        Directory.CreateDirectory(logoDir);
+                    }
+                    if (!File.Exists(logoFile))
+                    {
+                        using (var client = new WebClient())
+                        {
+                            client.DownloadFile("http://impresosalvarez.atwebpages.com/Logo/Logo.png", logoFile);
+                        }
+                    }
+                }
+                catch (Exception exc)
+                {
+                    MessageBox.Show(exc.Message);
+                }
             }
-            
         }
 
         private void btnMinimizar_Click(object sender, RoutedEventArgs e)
@@ -227,46 +256,61 @@ namespace ImpresosAlvarez
         private void btnCerrar_Click(object sender, RoutedEventArgs e)
         {
             this.Close();
-        }        
+        }
 
         private void btnNotas_Click(object sender, RoutedEventArgs e)
         {
-            VerCotizaciones cotizaciones = new VerCotizaciones();
+            if (!PuedeRecepcion) return;
+            VerCotizaciones cotizaciones = new VerCotizaciones() { Owner = this };
             cotizaciones.Show();
         }
 
         private void btnFacturaDigital_Click(object sender, RoutedEventArgs e)
         {
+            if (!PuedeRecepcion) return;
             FacturaDigital factura = new FacturaDigital();
             factura.Show();
         }
 
         private void btnComplemento_Click(object sender, RoutedEventArgs e)
         {
+            if (!PuedeRecepcion) return;
             ComplementoPago complemento = new ComplementoPago();
             complemento.Show();
         }
 
+        private void btnCobranzaPendiente_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
+            new CobranzaPendiente(ReferenceEquals(sender, btnFacturasSinPagar)) { Owner = this }.ShowDialog();
+        }
+
         private void btnControlFacturas_Click(object sender, RoutedEventArgs e)
         {
+            if (!PuedeRecepcion) return;
             ControlFacturas control = new ControlFacturas();
             control.Show();
         }
 
         private void btnControlComplementos_Click(object sender, RoutedEventArgs e)
         {
+            if (!PuedeRecepcion) return;
             ControlComplementos control = new ControlComplementos();
             control.Show();
         }
 
         private void btnCalculadora_Click(object sender, RoutedEventArgs e)
-        {            
-            Calculadora calc = new Calculadora();
+        {
+            Calculadora calc = new Calculadora() { Owner = this };
             calc.Show();
         }
 
+        private bool PuedeRecepcion => CurrentUser?.tipo == "ADMIN" || CurrentUser?.tipo == "RECEPCION";
+
         private void btnRecepcion_Click(object sender, RoutedEventArgs e)
         {
+            if (!PuedeRecepcion) return;
+            gDiseno.Visibility = Visibility.Hidden;
             gRecepcion.Visibility = Visibility.Visible;
             gImpresion.Visibility = Visibility.Hidden;
             gInventario.Visibility = Visibility.Hidden;
@@ -276,12 +320,24 @@ namespace ImpresosAlvarez
 
         private void btnExistencias_Click(object sender, RoutedEventArgs e)
         {
-            Existencias existencia = new Existencias();
+            if (!MaterialesDesarrollo.ConsultarInventario(CurrentUser)) return;
+            Existencias existencia = new Existencias() { Owner = this, Usuario = CurrentUser };
             existencia.Show();
+        }
+
+        private void btnMateriales_Click(object sender, RoutedEventArgs e)
+        {
+            string modo = (sender as Button)?.Tag as string;
+            if (modo == "Entrada" ? !MaterialesDesarrollo.Entradas(CurrentUser) : !MaterialesDesarrollo.AdminInventario(CurrentUser)) return;
+            string area = gImpresion.Visibility == Visibility.Visible ? "IMPRESION" : gTerminado.Visibility == Visibility.Visible ? "TERMINADO" : "INVENTARIO";
+            try { MaterialesDesarrollo.Abrir(this, CurrentUser, area, null, null, modo); }
+            catch (Exception ex) { MessageBox.Show(ex.GetBaseException().Message, "Materiales"); }
         }
 
         private void btnInventario_Click(object sender, RoutedEventArgs e)
         {
+            if (!MaterialesDesarrollo.ConsultarInventario(CurrentUser)) return;
+            gDiseno.Visibility = Visibility.Hidden;
             gRecepcion.Visibility = Visibility.Hidden;
             gImpresion.Visibility = Visibility.Hidden;
             gInventario.Visibility = Visibility.Visible;
@@ -291,18 +347,22 @@ namespace ImpresosAlvarez
 
         private void btnEntradas_Click(object sender, RoutedEventArgs e)
         {
-            Entradas entrada = new Entradas();
+            if (!MaterialesDesarrollo.ConsultarInventario(CurrentUser)) return;
+            Entradas entrada = new Entradas() { Owner = this, Usuario = CurrentUser };
             entrada.Show();
         }
 
         private void btnSalidas_Click(object sender, RoutedEventArgs e)
         {
-            Salidas salida = new Salidas();
+            if (!MaterialesDesarrollo.ConsultarInventario(CurrentUser)) return;
+            Salidas salida = new Salidas() { Owner = this, Usuario = CurrentUser };
             salida.Show();
         }
 
         private void btnImpresion_Click(object sender, RoutedEventArgs e)
         {
+            if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, "IMPRESION")) return;
+            gDiseno.Visibility = Visibility.Hidden;
             gRecepcion.Visibility = Visibility.Hidden;
             gImpresion.Visibility = Visibility.Visible;
             gInventario.Visibility = Visibility.Hidden;
@@ -310,55 +370,100 @@ namespace ImpresosAlvarez
             gAdministracion.Visibility = Visibility.Hidden;
         }
 
+        private void btnOperacionEtapa_Click(object sender, RoutedEventArgs e)
+        {
+            var area = (sender as Button)?.Tag as string;
+            if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, area)) return;
+            new TableroSupervision(area) { Owner = this }.Show();
+        }
+
+        private void btnTablerosProduccion_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentUser?.tipo != "ADMIN" && !ProduccionDesarrollo.EsJefe(CurrentUser) &&
+                CurrentUser?.tipo != "DISEÑO" && CurrentUser?.tipo != "TALLER" &&
+                CurrentUser?.tipo != "IMPRESION" && CurrentUser?.tipo != "TERMINADO") return;
+            new TablerosAreas { Owner = this }.Show();
+        }
+
         private void btnTrabajosEnImpresion_Click(object sender, RoutedEventArgs e)
         {
-            TrabajosImpresion pendientes = new TrabajosImpresion();
+            if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, "IMPRESION")) return;
+            TrabajosImpresion pendientes = new TrabajosImpresion(CurrentUser) { Owner = this };
             pendientes.ShowDialog();
         }
 
         private void btnDiseno_Click(object sender, RoutedEventArgs e)
         {
-            
+            if (Login.ActorDeDiseno(CurrentUser) == null) return;
+            gRecepcion.Visibility = Visibility.Hidden;
+            gImpresion.Visibility = Visibility.Hidden;
+            gTerminado.Visibility = Visibility.Hidden;
+            gInventario.Visibility = Visibility.Hidden;
+            gAdministracion.Visibility = Visibility.Hidden;
+            gDiseno.Visibility = Visibility.Visible;
         }
 
         private void btnDisenoPendientes_Click(object sender, RoutedEventArgs e)
         {
-            DisenoOrdenesPendientes pendientes = new DisenoOrdenesPendientes();
-            pendientes.ShowDialog();
+            string actor = Login.ActorDeDiseno(CurrentUser);
+            if (actor == null) return;
+            if (disenoPruebas == null)
+            {
+                disenoPruebas = new DisenoOrdenesPendientes(actor) { Owner = this, IdUsuario = CurrentUser.id_usuario };
+                disenoPruebas.Closed += (origen, evento) => disenoPruebas = null;
+                disenoPruebas.Show();
+            }
+            else disenoPruebas.Activate();
+        }
+
+        private void btnTablerosAreas_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
+            if (tablerosAreas == null)
+            {
+                tablerosAreas = new TablerosAreas { Owner = this };
+                tablerosAreas.Closed += (origen, evento) => tablerosAreas = null;
+                tablerosAreas.Show();
+            }
+            else tablerosAreas.Activate();
         }
 
         private void btnNuevaOrden_Click(object sender, RoutedEventArgs e)
         {
-            NuevaOrden orden = new NuevaOrden();
-            orden.Show();
+            if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
+            var orden = new NuevaOrden { Owner = this, UsuarioRecepcion = CurrentUser };
+            orden.ShowDialog();
         }
 
         private void btnReimprimirOrden_Click(object sender, RoutedEventArgs e)
         {
-            ReimprimirOrden Re = new ReimprimirOrden();
+            ReimprimirOrden Re = new ReimprimirOrden() { Owner = this };
             Re.ShowDialog();
         }
 
         private void btnTrabajosEntregados_Click(object sender, RoutedEventArgs e)
         {
-            TrabajosEntregados entregados = new TrabajosEntregados();
+            TrabajosEntregados entregados = new TrabajosEntregados() { Owner = this };
             entregados.Show();
         }
 
         private void btnServiciosProductos_Click(object sender, RoutedEventArgs e)
         {
-            ControlServiciosProductos servicios = new ControlServiciosProductos();
+            ControlServiciosProductos servicios = new ControlServiciosProductos() { Owner = this };
             servicios.Show();
         }
 
         private void btnTrabajosEnTerminado_Click(object sender, RoutedEventArgs e)
         {
-            TrabajosTerminado pendienste = new TrabajosTerminado();
+            if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, "TERMINADO")) return;
+            TrabajosTerminado pendienste = new TrabajosTerminado() { Owner = this };
             pendienste.ShowDialog();
         }
 
         private void btnTerminado_Click(object sender, RoutedEventArgs e)
         {
+            if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, "TERMINADO")) return;
+            gDiseno.Visibility = Visibility.Hidden;
             gRecepcion.Visibility = Visibility.Hidden;
             gImpresion.Visibility = Visibility.Hidden;
             gInventario.Visibility = Visibility.Hidden;
@@ -368,29 +473,40 @@ namespace ImpresosAlvarez
 
         private void btnControlOrdenes_Click(object sender, RoutedEventArgs e)
         {
-            ControlOrdenes ordenes = new ControlOrdenes();
+            ControlOrdenes ordenes = new ControlOrdenes() { Owner = this };
             ordenes.Show();
         }
 
         private void btnSesion_Click(object sender, RoutedEventArgs e)
         {
-            Login login = new Login(this);
+            Login login = new Login(this) { Owner = this };
             login.ShowDialog();
         }
 
         private void btnUsuarios_Click(object sender, RoutedEventArgs e)
         {
-
+            if (CurrentUser?.tipo != "ADMIN") return;
         }
+
+        private void btnControlFinanciero_Click(object sender, RoutedEventArgs e) => IngresosDesarrollo.Abrir(this, CurrentUser);
 
         private void btnControlUsuarios_Click(object sender, RoutedEventArgs e)
         {
-            ControlUsuarios usuarios = new ControlUsuarios();
+            if (CurrentUser?.tipo != "ADMIN") return;
+            if (AccesosAreaDesarrollo.Habilitado() && MessageBox.Show(this,
+                "¿Abrir los permisos de colaboradores? Elige No para abrir el control original de usuarios.",
+                "Administración de usuarios", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+            {
+                AccesosAreaDesarrollo.Administrar(this, CurrentUser);
+                return;
+            }
+            ControlUsuarios usuarios = new ControlUsuarios() { Owner = this };
             usuarios.ShowDialog();
         }
 
         private void btnAdministracion_Click(object sender, RoutedEventArgs e)
         {
+            if (CurrentUser?.tipo != "ADMIN") return;
             gRecepcion.Visibility = Visibility.Hidden;
             gImpresion.Visibility = Visibility.Hidden;
             gTerminado.Visibility = Visibility.Hidden;
@@ -401,61 +517,68 @@ namespace ImpresosAlvarez
 
         private void btnSeguimiento_Click(object sender, RoutedEventArgs e)
         {
-            SeguimientoOrdenes seg = new SeguimientoOrdenes(CurrentUser);
+            SeguimientoOrdenes seg = new SeguimientoOrdenes(CurrentUser) { Owner = this };
             seg.ShowDialog();
         }
 
         private void btnClientes_Click(object sender, RoutedEventArgs e)
         {
-            ControlClientes clientes = new ControlClientes();
+            ControlClientes clientes = new ControlClientes() { Owner = this };
             clientes.ShowDialog();
         }
 
         private void btnOrdenesSinFactura_Click(object sender, RoutedEventArgs e)
         {
-            OrdenesSinPago ordenes = new OrdenesSinPago();
+            if (CurrentUser?.tipo != "ADMIN") return;
+            OrdenesSinPago ordenes = new OrdenesSinPago() { Owner = this };
             ordenes.Show();
         }
 
         private void btnControlNotas_Click(object sender, RoutedEventArgs e)
         {
-            ControlNotas notas = new ControlNotas();
+            if (!PuedeRecepcion) return;
+            ControlNotas notas = new ControlNotas() { Owner = this };
             notas.ShowDialog();
         }
 
         private void btnClientesSinOrdenes_Click(object sender, RoutedEventArgs e)
         {
-            ClientesSinOrdenes cso = new ClientesSinOrdenes();
+            ClientesSinOrdenes cso = new ClientesSinOrdenes() { Owner = this };
             cso.ShowDialog();
         }
 
         private void btnVentaDirecta_Click(object sender, RoutedEventArgs e)
         {
-            NuevaVentaDirecta ventadirecta = new NuevaVentaDirecta(this);
+            if (!PuedeRecepcion) return;
+            NuevaVentaDirecta ventadirecta = new NuevaVentaDirecta(this) { Owner = this };
             ventadirecta.ShowDialog();
         }
 
         private void btnReporteVentasDirectas_Click(object sender, RoutedEventArgs e)
         {
-            ReporteVentasDirectas reporte = new ReporteVentasDirectas();
+            if (!PuedeRecepcion) return;
+            ReporteVentasDirectas reporte = new ReporteVentasDirectas() { Owner = this };
             reporte.ShowDialog();
         }
 
         private void btnCorteDiario_Click(object sender, RoutedEventArgs e)
         {
-            CorteDiario corte = new CorteDiario();
+            if (!PuedeRecepcion) return;
+            CorteDiario corte = new CorteDiario() { Owner = this };
             corte.ShowDialog();
         }
 
         private void btnFacturasPendientesPago_Click(object sender, RoutedEventArgs e)
         {
-            PendientesPorPagar pendientes = new PendientesPorPagar();
+            if (!PuedeRecepcion) return;
+            PendientesPorPagar pendientes = new PendientesPorPagar() { Owner = this };
             pendientes.ShowDialog();
         }
 
         private void btnNotasPendientesPorPagar_Click(object sender, RoutedEventArgs e)
         {
-            NotasPendientesPorPagar pendientes = new NotasPendientesPorPagar();
+            if (!PuedeRecepcion) return;
+            NotasPendientesPorPagar pendientes = new NotasPendientesPorPagar() { Owner = this };
             pendientes.ShowDialog();
         }
     }

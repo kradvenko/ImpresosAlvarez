@@ -1,11 +1,11 @@
-﻿<Window x:Class="ImpresosAlvarez.TrabajosTerminado"
+<Window x:Class="ImpresosAlvarez.TrabajosTerminado"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:ImpresosAlvarez"
         mc:Ignorable="d"
-        Title="Trabajos en Impresion" Height="450" Width="800" Loaded="Window_Loaded" WindowStartupLocation="CenterScreen" WindowState="Maximized">
+        Title="Trabajos en Terminado · ENTORNO DE PRUEBAS" Height="450" Width="800" Loaded="Window_Loaded" Closed="AlCerrar" WindowStartupLocation="CenterScreen" WindowState="Maximized">
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"></ColumnDefinition>
@@ -33,14 +33,21 @@
         </Grid.RowDefinitions>
 
         <Label Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="2" Style="{StaticResource LabelBlack}" Content="Buscar orden"></Label>
-        <TextBox x:Name="tbBuscar" Grid.Column="2" Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource TextBox01}" MaxHeight="40" KeyUp="tbBuscar_KeyUp"></TextBox>
+        <TextBox x:Name="tbBuscar" Grid.Column="2" Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource TextBox01}" MaxHeight="40" TextChanged="Filtrar" ToolTip="Folio, cliente o descripción"></TextBox>
         <Button x:Name="btnMostrarTodas" Grid.Row="0" Grid.Column="5" Grid.ColumnSpan="2" Grid.RowSpan="1" Style="{StaticResource btnInterfaz02}" Content="Mostrar todas" Click="btnMostrarTodas_Click"></Button>
 
+        <WrapPanel Grid.Row="1" Grid.ColumnSpan="10" VerticalAlignment="Center" Margin="10,0">
+            <Button x:Name="btnMateriales" Content="Materiales del folio" Click="Materiales_Click" Padding="10,5"/>
+            <CheckBox x:Name="VerArchivadas" Content="Consultar finalizadas y enviadas" Margin="15,5" Checked="Filtrar" Unchecked="Filtrar"/>
+            <Button x:Name="btnCorregir" Content="Corregir participantes" Click="Corregir_Click" Padding="10,5" Visibility="Collapsed"/>
+            <TextBlock x:Name="Aviso" Margin="12,5" FontWeight="SemiBold"/>
+        </WrapPanel>
         <DataGrid x:Name="dgTrabajos" AutoGenerateColumns="False" Grid.ColumnSpan="10" Grid.Column="0" HorizontalAlignment="Stretch" Height="Auto" Grid.Row="2" Grid.RowSpan="7" VerticalAlignment="Stretch" Width="Auto" CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True">
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Orden" Binding="{Binding Path=numero}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Solicita" Binding="{Binding Path=solicitante}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Recibio" Binding="{Binding Path=quien_recibio}" Width="*"></DataGridTextColumn>
+                <DataGridTextColumn Header="Cliente" Binding="{Binding Cliente}" Width="*"/>
                 <DataGridTextColumn Header="Trabajo" Binding="{Binding Path=nombre_trabajo}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Cantidad" Binding="{Binding Path=cantidad}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Enviado a terminado" Binding="{Binding Path=inicio_terminado}" Width="*"></DataGridTextColumn>
@@ -48,7 +55,20 @@
                 <DataGridTextColumn Header="Hora Inicio" Binding="{Binding Path=hora_inicio}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Fecha Fin" Binding="{Binding Path=fecha_fin}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Hora Fin" Binding="{Binding Path=hora_fin}" Width="*"></DataGridTextColumn>
+                <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="*"/>
+                <DataGridTextColumn Header="Prioridad" Binding="{Binding Prioridad}" Width="*"/>
                 <DataGridTextColumn Header="Tipo Terminado" Binding="{Binding Path=tipo_terminado}" Width="*"></DataGridTextColumn>
+                <DataGridTextColumn Header="Entrega comprometida" Binding="{Binding FechaComprometida,StringFormat=dd/MM/yyyy}" Width="120"/>
+                <DataGridTextColumn Header="Días restantes" Binding="{Binding DiasRestantes}" Width="90"/>
+                <DataGridTemplateColumn Header="Semáforo" Width="95">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Border Background="{Binding ColorEntrega}" CornerRadius="4" Padding="4,2" Margin="2">
+                                <TextBlock Text="{Binding AlertaEntrega}" Foreground="White" TextAlignment="Center"/>
+                            </Border>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
             </DataGrid.Columns>
         </DataGrid>
 
