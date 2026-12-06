@@ -189,8 +189,10 @@ namespace ImpresosAlvarez
                     String idorden = dgOrdenes.SelectedItem.GetType().GetProperty("id_orden").GetValue(dgOrdenes.SelectedItem, null).ToString();
                     Ordenes f = dbContext.Ordenes.Where(F => F.id_orden.ToString() == idorden).First();
 
-                    OrdenModificar ver = new OrdenModificar(this, f);
-                    ver.ShowDialog();
+                    var usuario = (Owner as MainWindow)?.CurrentUser;
+                    if (usuario?.tipo != "ADMIN" && usuario?.tipo != "RECEPCION") return;
+                    var editor = new NuevaOrden(f.id_orden, usuario) { Owner = this };
+                    if (editor.ShowDialog() == true) BuscarOrdenes();
                 }
             }
             else

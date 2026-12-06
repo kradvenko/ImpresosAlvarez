@@ -98,6 +98,7 @@ namespace ImpresosAlvarez
                         .Select(u=>new{u.id_usuario,u.nombre,u.tipo}).ToList();
                     var nombres = area == "DISENO" ? FlujoDisenoPruebas.Disenadores :
                         area == "IMPRESION" ? new[] { "Esmeralda", "Mele", "Héctor", "Miriam", "Alejandra" } :
+                        area == "TERMINADO" ? new[] { "Esmeralda", "Mele", "Héctor", "Miriam", "Alejandra", "Esther", "Don Jorge", "Don Luis", "Brandon", "Antonio", "Jassiel" } :
                         area == "MELE" ? new[] { "Mele" } : null;
                     if (nombres != null)
                     {
@@ -109,7 +110,7 @@ namespace ImpresosAlvarez
                                 !string.IsNullOrWhiteSpace(u.nombre) && !string.Equals(u.nombre.Trim(), "DISEÑO", StringComparison.OrdinalIgnoreCase) &&
                                 !string.Equals(u.nombre.Trim(), "impresion", StringComparison.OrdinalIgnoreCase)).ToList();
                             var candidatos = string.IsNullOrWhiteSpace(valor)
-                                ? autorizados.Where(u => CoincideAlias(u.nombre, alias)).Take(2).ToList()
+                                ? autorizados.Where(u => CoincideAlias(u.nombre, alias.StartsWith("Don ", StringComparison.Ordinal) ? alias.Substring(4) : alias)).Take(2).ToList()
                                 : int.TryParse(valor, out int id) ? autorizados.Where(u => u.id_usuario == id).Take(2).ToList()
                                 : autorizados.Take(0).ToList();
                             if (candidatos.Count == 1 && !personal.Any(p => p.Id == candidatos[0].id_usuario))
@@ -126,6 +127,36 @@ namespace ImpresosAlvarez
 SELECT p.id_usuario AS Id,p.alias AS Nombre FROM dbo.PersonaAreaPruebas p JOIN dbo.Usuarios u ON u.id_usuario=p.id_usuario
 JOIN dbo.PermisoAreaPruebas a ON a.id_usuario=p.id_usuario WHERE a.area=@p0 AND a.habilitado=1 AND u.estado=N'ACTIVO'
 ORDER BY p.alias;", area).ToList();
+        }
+
+        internal static List<Persona> Receptores()
+        {
+            using (var db = new ImpresosBDEntities())
+            {
+                var usuarios = db.Usuarios.AsNoTracking().Where(u => u.estado == "ACTIVO")
+                    .Select(u => new { u.id_usuario, u.nombre, u.tipo }).ToList();
+                var disponibles = new List<Persona>();
+                foreach (string alias in new[] { "Aide", "Lidia", "Víctor Jr.", "Víctor" })
+                {
+                    string configurado = EntornoAprobado.Ajuste("Entorno.Colaborador.RECEPCION." +
+                        (alias == "Víctor Jr." ? "VictorJr" : alias == "Víctor" ? "Victor" : alias));
+                    var candidatos = usuarios.Where(u => (u.tipo == "RECEPCION" || Login.TipoDeSesion(u.tipo) == "ADMIN") &&
+                        !string.IsNullOrWhiteSpace(u.nombre) &&
+                        FlujoDisenoPruebas.Cultura.CompareInfo.Compare(u.nombre.Trim(), "recepcion",
+                            System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) != 0);
+                    if (!string.IsNullOrWhiteSpace(configurado))
+                        candidatos = int.TryParse(configurado, out int id) ? candidatos.Where(u => u.id_usuario == id) : candidatos.Take(0);
+                    else if (alias == "Víctor Jr." || alias == "Víctor")
+                        candidatos = candidatos.Where(u => CoincideAlias(u.nombre, "Víctor") &&
+                            CoincideAlias(u.nombre, "Jr") == (alias == "Víctor Jr."));
+                    else
+                        candidatos = candidatos.Where(u => CoincideAlias(u.nombre, alias));
+                    var coincidentes = candidatos.Take(2).ToList();
+                    if (coincidentes.Count == 1 && disponibles.All(p => p.Id != coincidentes[0].id_usuario))
+                        disponibles.Add(new Persona { Id = coincidentes[0].id_usuario, Nombre = alias });
+                }
+                return disponibles;
+            }
         }
 
         private static bool CoincideAlias(string nombre, string alias)

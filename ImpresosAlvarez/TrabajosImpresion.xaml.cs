@@ -13,7 +13,9 @@ namespace ImpresosAlvarez
 {
     public partial class TrabajosImpresion : Window
     {
-        private const string Area = "IMPRESION";
+        private readonly string Area = "IMPRESION";
+        private bool EsMili => Area == ProduccionDesarrollo.Mili;
+        private string NombreArea => EsMili ? "Mili" : "Impresión";
         private readonly DispatcherTimer refresco = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         private List<TrabajoTaller> trabajos = new List<TrabajoTaller>();
         private Usuarios sesion, actor;
@@ -26,16 +28,29 @@ namespace ImpresosAlvarez
             refresco.Tick += (s,e) => CargarOrdenes();
         }
 
-        internal TrabajosImpresion(Usuarios usuario) : this() { sesion = actor = usuario; }
+        internal TrabajosImpresion(Usuarios usuario, string area = "IMPRESION") : this()
+        {
+            sesion = actor = usuario;
+            Area = area;
+        }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             if (sesion == null) sesion = actor = (Owner as MainWindow)?.CurrentUser;
             if (!ProduccionDesarrollo.PuedeOperar(sesion, Area) || !AccesosAreaDesarrollo.Vigente(sesion)) { Close(); return; }
-            Responsable.ItemsSource = ProduccionDesarrollo.Personal(Area);
-            if (sesion.AreaAutenticada == Area)
+            var personal = ProduccionDesarrollo.Personal(Area);
+            Responsable.ItemsSource = personal;
+            if (EsMili)
             {
-                Operador.ItemsSource = AccesosAreaDesarrollo.Personal(Area);
+                ColumnaProcesoMili.Visibility = Visibility.Visible;
+                ProcesoMili.Visibility = Visibility.Visible;
+                ProcesoMili.ItemsSource = ProduccionDesarrollo.ProcesosMili;
+                Maquina.Visibility = Visibility.Collapsed;
+            }
+            if (sesion.AreaAutenticada == "IMPRESION")
+            {
+                Operador.ItemsSource = AccesosAreaDesarrollo.Personal("IMPRESION").Where(persona =>
+                    !EsMili || personal.Any(perfil => perfil.Id == persona.Id)).ToList();
                 Operador.SelectedValue = actor.id_usuario;
             }
             else
@@ -63,7 +78,7 @@ namespace ImpresosAlvarez
 
         private void Operador_Cambio(object sender, SelectionChangedEventArgs e)
         {
-            if (sesion?.AreaAutenticada == Area && Operador.SelectedValue is int id)
+            if (sesion?.AreaAutenticada == "IMPRESION" && Operador.SelectedValue is int id)
             {
                 var elegido = AccesosAreaDesarrollo.ElegirEnArea(sesion, id);
                 if (elegido != null) actor = elegido;
@@ -74,7 +89,7 @@ namespace ImpresosAlvarez
 
         private void MostrarOperador()
         {
-            if (actor != null) Title = "Trabajos en Impresión · Colaborador activo: " + actor.nombre +
+            if (actor != null) Title = "Trabajos en " + NombreArea + " · Colaborador activo: " + actor.nombre +
                 (EntornoAprobado.EsAislado ? " · ENTORNO DE PRUEBAS" : "");
         }
 
@@ -85,7 +100,7 @@ namespace ImpresosAlvarez
                 var filas = ProduccionDesarrollo.Consultar(Area).Where(f=>f.Etapa==Area).ToList();
                 using(var db=new ImpresosBDEntities())
                 {
-                    var anteriores = db.vOrdenesImpresion.AsNoTracking().Where(o=>o.estado==Area).ToList()
+                    var anteriores = (EsMili ? new List<vOrdenesImpresion>() : db.vOrdenesImpresion.AsNoTracking().Where(o=>o.estado==Area).ToList())
                         .GroupBy(o=>o.id_orden).ToDictionary(g=>g.Key,g=>g.OrderByDescending(x=>x.id_impresion).First());
                     trabajos=filas.Select(f=>new TrabajoTaller(f, anteriores.TryGetValue(f.Id,out var anterior)?anterior:null)).ToList();
                 }
@@ -133,7 +148,8 @@ namespace ImpresosAlvarez
         }
 
         private bool Encargado => actor?.tipo=="ADMIN" || ProduccionDesarrollo.EsJefe(actor);
-        private bool AutoridadVigente => actor!=null && ProduccionDesarrollo.PuedeOperar(actor,Area) && AccesosAreaDesarrollo.Vigente(actor);
+        private bool AutoridadVigente => (EsMili ? ProduccionDesarrollo.PuedeOperarMili(actor) : ProduccionDesarrollo.PuedeOperar(actor,Area)) &&
+            AccesosAreaDesarrollo.Vigente(actor);
 
         private void Botones()
         {
@@ -222,9 +238,9 @@ namespace ImpresosAlvarez
             if(fila==null || (fila.Version==null && accion!="Asignar" && accion!="Tomar") || !AutoridadVigente)return;
             try
             {
-                if(!ProduccionDesarrollo.Cambiar(fila,Area,actor,accion,Responsable.SelectedValue as int?,Motivo.Text,Maquina.Text))
+                if(!ProduccionDesarrollo.Cambiar(fila,Area,actor,accion,Responsable.SelectedValue as int?,Motivo.Text,Maquina.Text,ProcesoMili.SelectedItem as string))
                 { Aviso.Text="El folio cambió de estado o responsable. Actualiza y vuelve a seleccionar."; CargarOrdenes(); return; }
-                Aviso.Text="#" + fila.Folio + (accion=="Iniciar"?" · Trabajo en proceso.":accion=="Terminar"?" · Finalizado en Impresión. Ya puedes enviarlo.":" · " + accion + " registrada.");
+                Aviso.Text="#" + fila.Folio + (accion=="Iniciar"?" · Trabajo en proceso.":accion=="Terminar"?" · Finalizado en " + NombreArea + ". Ya puedes enviarlo.":" · " + accion + " registrada.");
                 Motivo.Clear();
                 CargarOrdenes();
                 if(accion=="Terminar" && Elegida?.Operacion.Inicio is DateTime inicio && Elegida.Operacion.Fin is DateTime fin)
@@ -238,14 +254,14 @@ namespace ImpresosAlvarez
         {
             if (!PuedeContinuar("Iniciar")) return;
             if (Elegida.Operacion.Version!=null) Ejecutar("Iniciar");
-            else RegistrarImpresionOriginal(false);
+            else if (!EsMili) RegistrarImpresionOriginal(false);
         }
 
         private void btnTerminar_Click(object sender,RoutedEventArgs e)
         {
             if (!PuedeContinuar("Terminar")) return;
             if (Elegida.Operacion.Version!=null) Ejecutar("Terminar");
-            else RegistrarImpresionOriginal(true);
+            else if (!EsMili) RegistrarImpresionOriginal(true);
         }
 
         private void RegistrarImpresionOriginal(bool terminar)
@@ -306,7 +322,7 @@ namespace ImpresosAlvarez
             if(!ValidarFolio())return false;
             try
             {
-                var destino=new SeguimientoOrdenes(actor).AbrirTransferenciaImpresion(this,fila.Id);
+                var destino=new SeguimientoOrdenes(actor).AbrirTransferenciaImpresion(this,fila.Id,etapa:Area);
                 if(destino==null)return false;
                 Aviso.Text="#" + fila.Folio + " enviado a " + destino + ".";
                 CargarOrdenes();
@@ -333,6 +349,7 @@ namespace ImpresosAlvarez
             internal ProduccionDesarrollo.Fila Operacion {get;}
             internal vOrdenesImpresion Anterior {get;}
             internal TrabajoTaller(ProduccionDesarrollo.Fila fila,vOrdenesImpresion anterior){Operacion=fila;Anterior=anterior;}
+            public string TipoProceso => Operacion.TipoProceso;
             public DateTime? FechaComprometida => Operacion.FechaEntrega;
             public int? DiasRestantes => SemaforoEntrega.Restantes(FechaComprometida);
             public string AlertaEntrega => SemaforoEntrega.Calcular(FechaComprometida,false).Texto;

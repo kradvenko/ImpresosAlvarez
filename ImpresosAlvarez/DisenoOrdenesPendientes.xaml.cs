@@ -123,7 +123,7 @@ namespace ImpresosAlvarez
             catch (Exception)
             {
                 Conexion.Text = NombreConexion + " · consulta no disponible";
-                Aviso.Text = "No se pudo consultar la base de desarrollo. Se conservan los últimos datos.";
+                Aviso.Text = "No se pudo consultar la base de datos. Se conservan los últimos datos.";
             }
             finally
             {

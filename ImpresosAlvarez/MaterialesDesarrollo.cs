@@ -177,7 +177,7 @@ IF @@ROWCOUNT=0 INSERT dbo.ControlStockPruebas(id_insumo,costo,proveedor) VALUES
             if (!ConsultarInventario(actor) || (modo == "Entrada" && !Entradas(actor)) ||
                 ((modo == "Conteo" || modo == "Compras") && !AdminInventario(actor)))
                 throw new InvalidOperationException("Sesión sin permiso para esta función de Inventario.");
-            var w=new Window{Owner=padre,Title=(modo=="Compras"?"Materiales por pedir":"Registro de materiales")+" · ENTORNO DE PRUEBAS",
+            var w=new Window{Owner=padre,Title=(modo=="Compras"?"Materiales por pedir":"Registro de materiales")+EntornoAprobado.EtiquetaPruebas,
                 Width=880,Height=630,WindowStartupLocation=WindowStartupLocation.CenterOwner};
             if(modo=="Compras")
             {

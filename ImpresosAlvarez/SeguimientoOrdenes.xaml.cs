@@ -418,19 +418,19 @@ namespace ImpresosAlvarez
                     string destino = EnviarOrdenDePruebas();
                     if (destino == null)
                     {
-                        MessageBox.Show("El folio ya salió de Recepción. Actualiza el seguimiento.", "ENTORNO DE PRUEBAS");
+                        MessageBox.Show("El folio ya salió de Recepción. Actualiza el seguimiento.", "Seguimiento de Órdenes"+EntornoAprobado.EtiquetaPruebas);
                         return;
                     }
                     VerificarEstadoOrden();
                     CargarHistorial();
                     MessageBox.Show("Folio enviado a " + destino + ".",
-                        "ENTORNO DE PRUEBAS");
+                        "Seguimiento de Órdenes"+EntornoAprobado.EtiquetaPruebas);
                     return;
                 }
             }
             catch (Exception)
             {
-                MessageBox.Show("No se pudo verificar el envío en la base de desarrollo.", "ENTORNO DE PRUEBAS");
+                MessageBox.Show("No se pudo verificar el envío en la base de datos.", "Seguimiento de Órdenes"+EntornoAprobado.EtiquetaPruebas);
                 return;
             }
 
@@ -498,18 +498,19 @@ namespace ImpresosAlvarez
                  (!string.IsNullOrWhiteSpace(orden.muestra) && !string.Equals(orden.muestra.Trim(), "NO", StringComparison.OrdinalIgnoreCase))));
         }
 
-        internal string AbrirTransferenciaImpresion(Window padre, int id, string pedido = null)
+        internal string AbrirTransferenciaImpresion(Window padre, int id, string pedido = null, string etapa = "IMPRESION")
         {
             using (var db = new ImpresosBDEntities())
                 OrdenElegida = db.Ordenes.AsNoTracking().SingleOrDefault(o => o.id_orden == id);
             var orden = OrdenElegida;
-            if (orden?.estado != "IMPRESION")
-                throw new InvalidOperationException("El folio ya salió de Impresión. Actualiza la lista.");
-            if (!ProduccionDesarrollo.PuedeTransferir(CurrentUser, "IMPRESION") || !AccesosAreaDesarrollo.Vigente(CurrentUser))
+            if (orden?.estado != etapa || (etapa != "IMPRESION" && etapa != "MILI"))
+                throw new InvalidOperationException("El folio cambió de etapa. Actualiza la lista.");
+            if (!ProduccionDesarrollo.PuedeTransferir(CurrentUser, etapa) || !AccesosAreaDesarrollo.Vigente(CurrentUser))
                 throw new InvalidOperationException("El perfil no está autorizado para transferir desde Impresión.");
-            var fila = ProduccionDesarrollo.Consultar("IMPRESION").SingleOrDefault(f => f.Id == id);
+            var fila = ProduccionDesarrollo.Consultar(etapa).SingleOrDefault(f => f.Id == id);
             if (fila?.Version == null)
             {
+                if (etapa == "MILI") throw new InvalidOperationException("El folio no tiene una etapa de Mili registrada.");
                 using (var db = new ImpresosBDEntities())
                 {
                     var registro=db.Impresion.AsNoTracking().Where(x=>x.id_orden==id).OrderByDescending(x=>x.id_impresion).FirstOrDefault();
@@ -521,10 +522,10 @@ namespace ImpresosAlvarez
                 return DialogoSiguienteProceso(padre,orden,"Folio #"+orden.numero+" · Impresión · Histórica",pedido);
             }
             if (!fila.Fin.HasValue)
-                throw new InvalidOperationException("Finaliza el trabajo en Impresión antes de transferirlo.");
-            if (CurrentUser.tipo == "IMPRESION" && fila.ResponsableId != CurrentUser.id_usuario)
+                throw new InvalidOperationException("Finaliza el trabajo en esta etapa antes de transferirlo.");
+            if ((CurrentUser.tipo == "IMPRESION" || etapa == "MILI" && CurrentUser.tipo == "TALLER") && fila.ResponsableId != CurrentUser.id_usuario)
                 throw new InvalidOperationException("Puede enviar el trabajo el responsable que lo terminó o la jefatura.");
-            return DialogoSiguienteProceso(padre, orden, "Folio #" + fila.Folio + " · Impresión · " + fila.Trabajo, pedido);
+            return DialogoSiguienteProceso(padre, orden, "Folio #" + fila.Folio + " · " + NombreDestino(etapa) + " · " + fila.Trabajo, pedido);
         }
 
         internal string AbrirTransferenciaTerminado(Window padre,int id)
@@ -541,7 +542,7 @@ namespace ImpresosAlvarez
         private string DialogoSiguienteProceso(Window padre,Ordenes orden,string encabezado,string pedido,bool requiereAutorizacion=false,bool redirigirOriginal=false)
         {
             string registrado=FlujoDisenoPruebas.ConsultarPlan(orden);
-            bool elegir=orden.estado=="IMPRESION" || orden.estado=="DISEÑO" && FlujoDisenoPruebas.EsLona(orden);
+            bool elegir=orden.estado=="IMPRESION" || orden.estado=="MILI" || orden.estado=="DISEÑO" && FlujoDisenoPruebas.EsLona(orden);
             string obligatorio=elegir?null:
                 redirigirOriginal || orden.estado=="RECEPCION" && pedido!=null?pedido:FlujoDisenoPruebas.SiguienteProceso(orden,registrado);
             string[] permitidos=redirigirOriginal && !(orden.estado=="DISEÑO"&&FlujoDisenoPruebas.EsLona(orden))
@@ -565,6 +566,8 @@ namespace ImpresosAlvarez
                 opciones.Add(new KeyValuePair<string,string>("Taller → Terminado → Recepción","IMPRESION > TERMINADO > POR ENTREGAR"));
                 opciones.Add(new KeyValuePair<string,string>("Taller → Recepción (sin acabados)","IMPRESION > POR ENTREGAR"));
             }
+            if (obligatorio == null && permitidos.Contains("MILI") && (pedido == null || pedido == "MILI"))
+                opciones.Add(new KeyValuePair<string,string>("Mili","MILI"));
             if(obligatorio==null && permitidos.Contains("TERMINADO") && (pedido==null || pedido=="TERMINADO"))
                 opciones.Add(new KeyValuePair<string,string>("Terminado → Recepción","TERMINADO > POR ENTREGAR"));
             if(obligatorio==null && permitidos.Contains("POR ENTREGAR") && (pedido==null || pedido=="POR ENTREGAR"))
@@ -621,7 +624,7 @@ namespace ImpresosAlvarez
         }
 
         private static string NombreDestino(string destino) =>
-            destino=="IMPRESION"?"Taller":destino=="TERMINADO"?"Terminado":"Recepción — Por entregar";
+            destino=="IMPRESION"?"Taller":destino=="MILI"?"Mili":destino=="TERMINADO"?"Terminado":"Recepción — Por entregar";
 
         private void AtenderTransferencia(string destino)
         {
@@ -634,7 +637,7 @@ namespace ImpresosAlvarez
                 if(OrdenElegida==null)return;
                 string origen=OrdenElegida.estado;
                 if(origen==destino){MessageBox.Show("El folio ya se encuentra en "+NombreDestino(destino)+".","Seguimiento de Órdenes");return;}
-                if(origen!="IMPRESION" && (CurrentUser?.tipo=="RECEPCION" || CurrentUser?.tipo=="ADMIN") &&
+                if(origen!="IMPRESION" && origen!="MILI" && (CurrentUser?.tipo=="RECEPCION" || CurrentUser?.tipo=="ADMIN") &&
                     !FlujoDisenoPruebas.TieneFlujo(id))
                 {
                     DialogoSiguienteProceso(this,OrdenElegida,"Folio #"+OrdenElegida.numero+" · Seguimiento",destino,redirigirOriginal:true);
@@ -644,7 +647,7 @@ namespace ImpresosAlvarez
                 if(!FlujoDisenoPruebas.DestinosPermitidos(OrdenElegida).Contains(destino))
                     throw new InvalidOperationException("El área "+origen+" no permite ese destino.");
                 if(origen=="DISEÑO")AbrirTransferenciaDiseno(this,id,destino);
-                else if(origen=="IMPRESION")AbrirTransferenciaImpresion(this,id,destino);
+                else if(origen=="IMPRESION"||origen=="MILI")AbrirTransferenciaImpresion(this,id,destino,origen);
                 else if(origen=="TERMINADO")AbrirTransferenciaTerminado(this,id);
                 else
                     DialogoSiguienteProceso(this,OrdenElegida,"Folio #"+OrdenElegida.numero+" · Recepción",destino);
@@ -666,7 +669,7 @@ namespace ImpresosAlvarez
             }
             if (OrdenElegida.estado != "POR ENTREGAR" && FlujoDisenoPruebas.TieneFlujo(OrdenElegida.id_orden))
             {
-                MessageBox.Show("Primero transfiere el folio a Por entregar en Seguimiento de Órdenes.", "ENTORNO DE PRUEBAS");
+                MessageBox.Show("Primero transfiere el folio a Por entregar en Seguimiento de Órdenes.", "Seguimiento de Órdenes"+EntornoAprobado.EtiquetaPruebas);
                 return;
             }
             else

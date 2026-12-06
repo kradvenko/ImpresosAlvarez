@@ -86,6 +86,7 @@ SELECT CONVERT(int, CASE WHEN DB_NAME() = @base
         internal static string Perfil => Ajuste("Entorno.Perfil") ?? "Desarrollo";
         internal static bool Desarrollo => Perfil == "Desarrollo";
         internal static bool EsAislado => Perfil != "Produccion";
+        internal static string EtiquetaPruebas => EsAislado ? " · ENTORNO DE PRUEBAS" : "";
 
         internal static string Ajuste(string nombre) => ConfigurationManager.AppSettings[nombre];
         internal static string ArchivoDatos => Desarrollo ? @"C:\ImpresosAlvarez_Desarrollo\ImpresosBD_Desarrollo.mdf" : Ajuste("Entorno.ArchivoDatos");

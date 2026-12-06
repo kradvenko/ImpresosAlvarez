@@ -11,13 +11,19 @@ namespace ImpresosAlvarez
     {
         internal const string Jefe = "JEFE PRODUCCION";
         internal const string Mele = "Mele";
+        internal const string Mili = "MILI";
+        internal static readonly string[] ProcesosMili = { "Foliado", "Perforado", "Marca de doblez", "Combinación de procesos", "Otros" };
         internal static bool EsJefe(Usuarios u) => u?.tipo == Jefe;
         internal static bool PuedeOperar(Usuarios u, string area) => u != null &&
-            (u.tipo == "ADMIN" || EsJefe(u) || u.tipo == "TALLER" || u.tipo == area);
+            (u.tipo == "ADMIN" || EsJefe(u) || u.tipo == "TALLER" || u.tipo == (area == Mili ? "IMPRESION" : area));
+
+        internal static bool PuedeOperarMili(Usuarios u) => PuedeOperar(u, Mili) &&
+            (u.tipo == "ADMIN" || EsJefe(u) || Personal(Mili).Any(p => p.Id == u.id_usuario));
 
         internal static bool PuedeTransferir(Usuarios u, string origen) => u != null &&
             (u.tipo == "ADMIN" || u.tipo == "RECEPCION" ||
              (origen == "DISEÑO" && (EsJefe(u) || Login.ActorDeDiseno(u) != null)) ||
+             (origen == Mili && PuedeOperarMili(u)) ||
              ((origen == "IMPRESION" || origen == "TERMINADO") && PuedeOperar(u, origen)));
 
         internal static SqlConnection Conexion()=>EntornoAprobado.Conexion();
@@ -40,6 +46,12 @@ WHERE a.huella COLLATE Latin1_General_100_BIN2=@huella AND u.estado=N'ACTIVO';",
 
         internal static List<Persona> Personal(string area)
         {
+            if (area == Mili)
+            {
+                var equipo = EntornoAprobado.Ajuste("Entorno.EquipoMili");
+                return Personal("IMPRESION").Where(p => p.Supervisa || string.IsNullOrWhiteSpace(equipo) ||
+                    equipo.Split(';').Any(n => string.Equals(n.Trim(), p.Nombre, StringComparison.OrdinalIgnoreCase))).ToList();
+            }
             if(!EntornoAprobado.Desarrollo)
                 return AccesosAreaDesarrollo.Personal(area).Select(p=>new Persona{Id=p.Id,Nombre=p.Nombre})
                     .Concat(AccesosAreaDesarrollo.Personal("MELE").Select(p=>new Persona{Id=p.Id,Nombre=Mele,Supervisa=true}))
@@ -81,7 +93,7 @@ SELECT o.id_orden,o.numero,o.nombre_trabajo,o.especificaciones,o.estado,o.priori
        p.origen,p.ingreso_utc,p.inicio_utc,p.fin_utc,p.id_responsable,COALESCE(a.alias,u.nombre,N''),p.maquina,CASE WHEN p.id_orden IS NOT NULL THEN CONVERT(binary(8),p.version_fila) END,p.notas,
        (SELECT COUNT(*) FROM dbo.ActividadTerminadoPruebas x WHERE x.id_orden=p.id_orden AND p.area=N'TERMINADO'),
        (SELECT COUNT(*) FROM dbo.ActividadTerminadoPruebas x WHERE x.id_orden=p.id_orden AND p.area=N'TERMINADO' AND x.fin_utc IS NOT NULL),
-       o.solicitante,o.quien_recibio,o.cantidad,o.inicio_impresion
+       o.solicitante,o.quien_recibio,o.cantidad,o.inicio_impresion,{(area == Mili ? "p.tipo_proceso" : "CAST(NULL AS nvarchar(60))")}
 FROM dbo.Ordenes o
 LEFT JOIN dbo.TrabajoProduccionPruebas p ON p.id_orden=o.id_orden AND p.area=@area
 LEFT JOIN dbo.Clientes c ON c.id_cliente=o.id_cliente
@@ -105,18 +117,20 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                             Maquina = Texto(r,14), Version = r.IsDBNull(9) || r.IsDBNull(15) ? null : (byte[])r[15], Notas = Texto(r,16),
                             Actividades = r.GetInt32(17), Completadas = r.GetInt32(18),
                             Solicita = Texto(r,19), Recibio = Texto(r,20), Cantidad = r.IsDBNull(21) ? (int?)null : r.GetInt32(21),
-                            IngresoOriginal = Texto(r,22)
+                            IngresoOriginal = Texto(r,22), TipoProceso = Texto(r,23)
                         });
                 }
             }
             return lista;
         }
 
-        internal static bool Cambiar(Fila fila, string area, Usuarios actor, string accion, int? nuevo, string detalle, string maquina)
+        internal static bool Cambiar(Fila fila, string area, Usuarios actor, string accion, int? nuevo, string detalle, string maquina, string proceso = null)
         {
             bool incorporar = fila != null && fila.Version == null && area == "IMPRESION" &&
                 fila.Etapa == area && (accion == "Asignar" || accion == "Tomar");
             if (fila == null || (fila.Version == null && !incorporar) || !PuedeOperar(actor, area) || !AccesosAreaDesarrollo.Vigente(actor)) return false;
+            if (area == Mili && !PuedeOperarMili(actor))
+                throw new InvalidOperationException("El colaborador no está autorizado para operar Mili.");
             bool encargado = EsJefe(actor) || actor.tipo == "ADMIN";
             if ((accion == "Asignar" || accion == "Desasignar" || accion == "Reasignar" || accion == "Corregir") && !encargado)
                 throw new InvalidOperationException("La corrección de asignación requiere Jefatura de Producción o Administración.");
@@ -127,8 +141,11 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                 !Personal(area).Exists(p => p.Id == nuevo))
                 throw new InvalidOperationException("Selecciona un colaborador autorizado para esta área.");
 
-            bool operarAsignada = area == "IMPRESION" && encargado;
-            bool iniciarLibre = area == "IMPRESION" && accion == "Iniciar" && actor.tipo != "ADMIN" &&
+            bool etapaImpresion = area == "IMPRESION" || area == Mili;
+            if (area == Mili && accion == "Iniciar" && !ProcesosMili.Contains(proceso))
+                throw new InvalidOperationException("Selecciona el tipo de proceso de Mili.");
+            bool operarAsignada = etapaImpresion && encargado;
+            bool iniciarLibre = etapaImpresion && accion == "Iniciar" && actor.tipo != "ADMIN" &&
                 Personal(area).Any(p => p.Id == actor.id_usuario);
             string condicion, cambio;
             switch (accion)
@@ -145,7 +162,8 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                     cambio = "id_responsable=@nuevo"; break;
                 case "Iniciar":
                     condicion = "(id_responsable=@actor OR (@operarAsignada=1 AND id_responsable IS NOT NULL) OR (@iniciarLibre=1 AND id_responsable IS NULL)) AND inicio_utc IS NULL AND fin_utc IS NULL";
-                    cambio = "id_responsable=COALESCE(id_responsable,@actor),inicio_utc=SYSUTCDATETIME(),maquina=COALESCE(@maquina,maquina),notas=COALESCE(@detalle,notas)"; break;
+                    cambio = "id_responsable=COALESCE(id_responsable,@actor),inicio_utc=SYSUTCDATETIME(),maquina=COALESCE(@maquina,maquina),notas=COALESCE(@detalle,notas)" +
+                        (area == Mili ? ",tipo_proceso=@proceso" : ""); break;
                 case "Terminar":
                     condicion = "(id_responsable=@actor OR (@operarAsignada=1 AND id_responsable IS NOT NULL)) AND inicio_utc IS NOT NULL AND fin_utc IS NULL AND (@area<>N'TERMINADO' OR NOT EXISTS(SELECT 1 FROM dbo.ActividadTerminadoPruebas WHERE id_orden=@id AND fin_utc IS NULL))";
                     cambio = "fin_utc=SYSUTCDATETIME(),notas=COALESCE(@detalle,notas)"; break;
@@ -173,6 +191,7 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                     cmd.Parameters.Add("@nuevo",SqlDbType.Int).Value=(object)nuevo??DBNull.Value;
                     AgregarTexto(cmd,"@detalle",300,detalle);
                     AgregarTexto(cmd,"@maquina",50,maquina);
+                    AgregarTexto(cmd,"@proceso",60,proceso);
                     cmd.CommandText=@"
 DECLARE @cambiadas TABLE(anterior int,nuevo int);
 UPDATE dbo.TrabajoProduccionPruebas SET "+cambio+@"
@@ -230,7 +249,7 @@ WHERE a.id_orden=@id ORDER BY a.id_actividad;",c))
         internal static bool RegistrarAcabado(Fila fila, Usuarios actor, int? colaborador, string actividad, int? idActividad)
         {
             if(fila?.Version==null || !PuedeOperar(actor,"TERMINADO") || !AccesosAreaDesarrollo.Vigente(actor))return false;
-            if(!idActividad.HasValue && (string.IsNullOrWhiteSpace(actividad) || !Personal("TERMINADO").Exists(p=>p.Id==colaborador)))
+            if(!idActividad.HasValue && (string.IsNullOrWhiteSpace(actividad) || !ParticipantesTerminado().Exists(p=>p.Id==colaborador)))
                 throw new InvalidOperationException("Indica la actividad y el colaborador.");
             using(var c=Conexion())
             {
@@ -274,7 +293,7 @@ SELECT 1;";
         }
 
         internal static List<Persona> ParticipantesTerminado() => Personal("TERMINADO").Concat(Personal("IMPRESION"))
-            .GroupBy(p=>p.Id).Select(g=>g.First()).OrderBy(p=>p.Nombre).ToList();
+            .GroupBy(p=>p.Nombre, StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).OrderBy(p=>p.Nombre).ToList();
 
         internal static bool IniciarTerminado(Fila fila, Usuarios actor)
         {
@@ -472,6 +491,7 @@ WHERE (@id IS NOT NULL AND a.id_orden=@id) OR (@id IS NULL AND p.fin_utc>=@desde
             public string Etapa { get; set; }
             public string Prioridad { get; set; }
             public string Origen { get; set; }
+            public string TipoProceso { get; set; }
             public string Responsable { get; set; }
             public string Maquina { get; set; }
             public string Notas { get; set; }

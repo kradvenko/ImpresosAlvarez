@@ -158,7 +158,7 @@ END;",new SqlParameter("@v",idVenta),new SqlParameter("@id",p.id_insumo),new Sql
                 var nota=db.Notas.AsNoTracking().Single(n=>n.numero==folio);
                 if(!db.Database.SqlQuery<int>("SELECT COUNT(*) FROM dbo.VentaNotaPruebas WHERE id_nota=@id",
                     new SqlParameter("@id",nota.id_nota)).Any(c=>c==1))
-                    throw new InvalidOperationException("Este folio no corresponde a una venta directa de desarrollo.");
+                    throw new InvalidOperationException("Este folio no corresponde a una venta directa.");
                 var cliente=db.Clientes.AsNoTracking().Single(c=>c.id_cliente==nota.id_cliente);
                 var partidas=db.DetalleNota.AsNoTracking().Where(p=>p.id_nota==nota.id_nota).ToList();
                 string ruta = PdfDeNota.Ruta(folio);

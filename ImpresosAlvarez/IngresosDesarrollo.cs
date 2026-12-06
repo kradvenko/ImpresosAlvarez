@@ -95,7 +95,7 @@ namespace ImpresosAlvarez
         internal static void Abrir(Window padre,Usuarios usuario)
         {
             if(usuario?.tipo!="ADMIN")return;
-            var w=new Window{Owner=padre,Title="Control Financiero · ENTORNO DE PRUEBAS",Width=1140,Height=720,
+            var w=new Window{Owner=padre,Title="Control Financiero"+EntornoAprobado.EtiquetaPruebas,Width=1140,Height=720,
                 WindowStartupLocation=WindowStartupLocation.CenterOwner};
             var root=new DockPanel{Margin=new Thickness(15)};
             var top=new StackPanel();

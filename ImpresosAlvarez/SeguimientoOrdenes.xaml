@@ -39,6 +39,7 @@
                 <ComboBoxItem Tag="RECEPCION">Recepción</ComboBoxItem>
                 <ComboBoxItem Tag="DISEÑO">Diseño gráfico y Plotter</ComboBoxItem>
                 <ComboBoxItem Tag="IMPRESION">Taller / Impresión</ComboBoxItem>
+                <ComboBoxItem Tag="MILI">Mili</ComboBoxItem>
                 <ComboBoxItem Tag="TERMINADO">Terminado</ComboBoxItem>
                 <ComboBoxItem Tag="POR ENTREGAR">Por entregar</ComboBoxItem>
                 <ComboBoxItem Tag="ENTREGADO">Entregado</ComboBoxItem>

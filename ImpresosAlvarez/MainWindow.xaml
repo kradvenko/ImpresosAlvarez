@@ -59,6 +59,9 @@
             </Border.Background>
         </Border>
 
+        <Button x:Name="btnTablerosGlobal" Grid.Row="0" Grid.Column="1" Content="Tableros de Áreas"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Padding="16,5"
+                Visibility="Collapsed" Click="btnTablerosAreas_Click"/>
         <Label x:Name="lblVersion" Grid.Column="1" Grid.Row="3" Content="Última versión" Style="{StaticResource LabelBoldBlack}" VerticalAlignment="Center" HorizontalAlignment="Center"></Label>
 
         <!--
@@ -770,6 +773,7 @@
             <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Operación de Impresión" Tag="IMPRESION" Click="btnOperacionEtapa_Click"/>
             <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Recibir material" Tag="Entrada" Click="btnMateriales_Click"/>
             <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
+            <Button x:Name="btnTrabajosEnMili" Grid.Row="0" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Trabajos en Mili" Click="btnTrabajosEnMili_Click"/>
             <Button x:Name="btnTrabajosEnImpresion" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Trabajos en Impresión" Click="btnTrabajosEnImpresion_Click"></Button>
         </Grid>
 

@@ -22,6 +22,8 @@ namespace ImpresosAlvarez
         public TableroImpresion()
         {
             InitializeComponent();
+            Title = "Operación de Impresión · Supervisión" + EntornoAprobado.EtiquetaPruebas;
+            TituloImpresion.Text += EntornoAprobado.EtiquetaPruebas;
             consulta.Tick+=async(s,e)=>await Cargar();
             rotacion.Tick+=(s,e)=>{pagina=(pagina+1)%paginas;Mostrar();};
         }
