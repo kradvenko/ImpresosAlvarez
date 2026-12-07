@@ -17,10 +17,16 @@ namespace ImpresosAlvarez
     {
         internal static int ReservarFolio(ImpresosBDEntities db)
         {
-            var folio=db.Database.SqlQuery<int>(@"SELECT CONVERT(int,numero) FROM dbo.NumeroNota WITH(UPDLOCK,HOLDLOCK)
-WHERE id_numeronota=1;").Single();
-            if(folio<=0) throw new InvalidOperationException("Consecutivo de notas inválido.");
-            while(db.Notas.Any(n=>n.numero==folio.ToString()))folio=checked(folio+1);
+            var folio=ProteccionFolios.SiguienteNumero(db.Database.SqlQuery<string>(@"SELECT numero FROM dbo.NumeroNota WITH(UPDLOCK,HOLDLOCK)
+WHERE id_numeronota=1;").Single());
+            while(db.Database.SqlQuery<int>(@"
+SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.Notas WHERE
+ numero=CONVERT(nvarchar(20),@p0) OR
+ CASE WHEN LEN(LTRIM(RTRIM(numero))) BETWEEN 1 AND 10
+  AND LTRIM(RTRIM(numero)) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%'
+ THEN CONVERT(bigint,LTRIM(RTRIM(numero))) END=@p0)
+ THEN 1 ELSE 0 END;",folio).Single()!=0)
+                folio=checked(folio+1);
             db.Database.ExecuteSqlCommand("UPDATE dbo.NumeroNota SET numero=@n WHERE id_numeronota=1",
                 new SqlParameter("@n",checked(folio+1).ToString(CultureInfo.InvariantCulture)));
             return folio;
@@ -61,6 +67,7 @@ SELECT @id;",Parametro("@cliente",nota.id_cliente),Parametro("@total",nota.total
             using(var db=new ImpresosBDEntities())
             using(var tx=db.Database.BeginTransaction(IsolationLevel.Serializable))
             {
+                ProteccionFolios.Bloquear(db,ProteccionFolios.Nota);
                 var repetida=db.Database.SqlQuery<string>(@"SELECT n.numero FROM dbo.VentaNotaPruebas v WITH(UPDLOCK,HOLDLOCK)
 JOIN dbo.Notas n ON n.id_nota=v.id_nota WHERE v.operacion=@op",new SqlParameter("@op",operacion)).SingleOrDefault();
                 if(repetida!=null){tx.Commit();return repetida;}

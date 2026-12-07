@@ -257,7 +257,7 @@ namespace ImpresosAlvarez
             var filas=ProduccionDesarrollo.Consultar(area);
             var personal=ProduccionDesarrollo.Personal(area).ToLookup(p=>p.Id);
             datos.Personal=personal.SelectMany(g=>g).Select(p=>p.Nombre).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if(area=="IMPRESION")datos.Supervisor=AccesosAreaDesarrollo.Personal("MELE").Any(x=>Igual(x.Nombre,"Mele"));
+            if(area=="IMPRESION")datos.Supervisor=AccesosAreaDesarrollo.Personal("MELE").SingleOrDefault()?.Nombre;
             Dictionary<int,EtapaAnterior> anteriores;
             using(var db=new ImpresosBDEntities())
             {
@@ -334,15 +334,17 @@ JOIN dbo.Ordenes o ON o.id_orden=t.id_orden WHERE o.estado=N'TERMINADO' AND NULL
             {
                 datos.Recepcion=db.Database.SqlQuery<RecepcionFila>($@"
 SELECT o.id_orden AS Id,CONVERT(varchar(24),o.numero) AS Folio,o.nombre_trabajo AS Nombre,ISNULL(c.nombre,N'') AS Cliente,
- o.quien_recibio AS Capturo, o.hora_solicita AS Hora,o.estado AS Estado,o.prioridad AS Prioridad,o.fecha_solicita AS FechaCaptura,
- b.fecha_entrega AS Entrega, CASE WHEN o.estado=N'DISEÑO' THEN f.responsable WHEN o.estado IN(N'IMPRESION',N'MILI',N'TERMINADO')
- THEN COALESCE(pa.alias,u.nombre) WHEN o.estado=N'RECEPCION' THEN o.quien_recibio END AS Responsable,
+ COALESCE(receptor.nombre COLLATE DATABASE_DEFAULT,o.quien_recibio) AS Capturo, o.hora_solicita AS Hora,o.estado AS Estado,o.prioridad AS Prioridad,o.fecha_solicita AS FechaCaptura,
+ b.fecha_entrega AS Entrega, CASE WHEN o.estado=N'DISEÑO' THEN COALESCE(disenador.nombre COLLATE DATABASE_DEFAULT,f.responsable) WHEN o.estado IN(N'IMPRESION',N'MILI',N'TERMINADO')
+ THEN COALESCE(pa.alias,u.nombre) WHEN o.estado=N'RECEPCION' THEN COALESCE(receptor.nombre COLLATE DATABASE_DEFAULT,o.quien_recibio) END AS Responsable,
  CASE WHEN o.estado=N'DISEÑO' AND o.tipo_orden=N'LONA/VINIL' THEN N'Plotter' ELSE o.estado END AS Departamento,
  CAST(CASE WHEN o.estado=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit) AS Espera,
  CASE WHEN o.estado=N'DISEÑO' THEN COALESCE(dm.Momento,f.ingresada_utc) WHEN o.estado IN(N'IMPRESION',N'MILI',N'TERMINADO') THEN COALESCE(pm.Momento,p.ingreso_utc) END AS MovimientoUtc
 FROM dbo.Ordenes o LEFT JOIN dbo.Clientes c ON c.id_cliente=o.id_cliente
 LEFT JOIN dbo.FlujoDisenoPruebas f ON f.id_orden=o.id_orden
 LEFT JOIN dbo.TrabajoProduccionPruebas p ON p.id_orden=o.id_orden AND p.area=o.estado
+LEFT JOIN dbo.ColaboradorOperativo receptor ON receptor.id_usuario=o.id_receptor_operativo
+LEFT JOIN dbo.ColaboradorOperativo disenador ON disenador.id_usuario=f.id_responsable_operativo
 LEFT JOIN dbo.Usuarios u ON u.id_usuario=p.id_responsable
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias()} pa ON pa.id_usuario=u.id_usuario
 OUTER APPLY(SELECT MAX(m.momento_utc) Momento FROM dbo.MovimientosDisenoPruebas m WHERE m.id_orden=o.id_orden AND o.estado=N'DISEÑO') dm
@@ -372,9 +374,9 @@ IF OBJECT_ID(N'dbo.IA_RecepcionFisica',N'U') IS NULL SELECT CAST(NULL AS int) WH
 ELSE EXEC(N'SELECT DISTINCT r.id_orden FROM dbo.IA_RecepcionFisica r JOIN dbo.Ordenes o ON o.id_orden=r.id_orden
  WHERE o.estado=N''POR ENTREGAR'' AND r.vigente=1');"));
             }
-            var lista=ConfigurationManager.AppSettings["TV.EquipoRecepcion"]??"Víctor;Víctor Jr;Lidia;Aide";
+            var lista=AccesosAreaDesarrollo.Receptores().Select(p=>p.Nombre);
             var capturas=datos.Recepcion.Where(o=>o.Captura==hoy&&o.Estado!="CANCELADA").Select(o=>o.Capturo);
-            datos.Personal=lista.Split(';').Select(n=>n.Trim()).Concat(capturas)
+            datos.Personal=lista.Concat(capturas)
                 .Concat(datos.FacturasPorPersona.Select(x=>x.Nombre)).Concat(datos.EntregasPorPersona.Select(x=>x.Nombre))
                 .Where(n=>!string.IsNullOrWhiteSpace(n)).GroupBy(ClavePersona).Select(g=>g.First()).ToArray();
             datos.Activas.AddRange(datos.Recepcion.Where(o=>ActivaRecepcion(o.Estado)).Select(o=>o.Trabajo));
@@ -428,7 +430,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
         private void Diseno(List<Trabajo> activas,List<Trabajo> alertas)
         {
             var quienes=datos.Disenadores.Concat(activas.Select(o=>o.Responsable))
-                .Where(n=>!string.IsNullOrWhiteSpace(n)&&!Igual(n,"Mele")).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                .Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var plotter=activas.Where(o=>o.Origen=="Plotter").ToList();
             Indicador("Sin asignar",activas.Count(o=>o.SinAsignar),"#C7E5FA","☷");
             Indicador("Asignadas",activas.Count(o=>!o.SinAsignar),"#C9DDFB","●");
@@ -473,14 +475,13 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             Indicador("Listos para enviar",listas.Count,"#E4D8FF","➜");
             var colaboradores=datos.Personal.Concat(activas.Select(o=>o.Responsable))
                 .Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            bool mele=colaboradores.Any(n=>Igual(n,"Mele"));
-            mele=mele||datos.Supervisor;
-            var taller=colaboradores.Where(n=>!Igual(n,"Mele")).ToList();
+            bool tieneJefe=!string.IsNullOrWhiteSpace(datos.Supervisor);
+            var taller=colaboradores.Where(n=>!Igual(n,datos.Supervisor)).ToList();
             var visibles=Pagina(taller,4,false).ToArray();
             Cuadricula(10,1.12,3.35,2.0,1.5);
-            var supervision=Seccion(mele?"M  Mele · supervisión y apoyo del taller":"Supervisión del taller",0,0,10,Azul);
+            var supervision=Seccion(tieneJefe?datos.Supervisor+" · supervisión y apoyo del taller":"Supervisión del taller",0,0,10,Azul);
             var tareas=Texto("Coordinación   ·   Balanceo de cargas   ·   Apoyo en impresión y acabados   ·   Atención de urgentes"+
-                (mele?"   ·   "+CountActivas(activas,"Mele")+" trabajos asignados":""),17,Tinta,true);
+                (tieneJefe?"   ·   "+CountActivas(activas,datos.Supervisor)+" trabajos asignados":""),17,Tinta,true);
             tareas.Margin=new Thickness(12,1,0,0);supervision.Children.Add(tareas);
             Tabla("☷  Sin asignar",activas.Where(o=>o.SinAsignar),1,0,2,3,Azul);
             for(int i=0;i<4;i++)
@@ -830,7 +831,8 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             internal List<ConteoPersona> FacturasPorPersona, EntregasPorPersona;
             internal HashSet<int> ConfirmacionFisica;
             internal string[] Personal=new string[0];
-            internal bool Supervisor,HayConfirmacion;
+            internal string Supervisor;
+            internal bool HayConfirmacion;
             internal List<ProduccionDesarrollo.ProductividadTerminado> Productividad;
             internal List<ClasificacionDiseno.Evento> Medicion;
             internal int Notas,Facturas;

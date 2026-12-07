@@ -40,6 +40,7 @@ namespace ImpresosAlvarez
         public String RutaOrden;
         internal Usuarios UsuarioRecepcion { get; set; }
         private readonly int? ordenEnEdicion;
+        private readonly Guid solicitudAlta=Guid.NewGuid();
         public NuevaOrden()
         {
             InitializeComponent();
@@ -89,7 +90,11 @@ namespace ImpresosAlvarez
             btnGuardar.IsEnabled = false;
             try
             {
-                if (GuardarOrden(true).HasValue) DialogResult = true;
+                if (GuardarOrden(true).HasValue)
+                {
+                    OrdenGuardada=true;
+                    Close();
+                }
             }
             finally { btnGuardar.IsEnabled = true; }
         }
@@ -201,11 +206,15 @@ namespace ImpresosAlvarez
                 {
                     try
                     {
-                        //float numero = float.Parse(dbContext.NumeroNota.First().numero);
-                        FlujoDisenoPruebas.ReservarFolio(dbContext);
-                        Valores numOrden = dbContext.Valores.First();
-                        if (!int.TryParse(numOrden.numero_orden, out var numero) || numero < 1)
-                            throw new InvalidOperationException("El folio de la copia de pruebas no es válido.");
+                        ProteccionFolios.Bloquear(dbContext,ProteccionFolios.Orden);
+                        var guardada=ProteccionFolios.BuscarGuardado(dbContext,ProteccionFolios.Orden,solicitudAlta);
+                        if(guardada!=null)
+                        {
+                            transaction.Commit();
+                            return ImprimirOrdenGuardada(guardada.Id,ProteccionFolios.SiguienteNumero(guardada.Folio),confirmar);
+                        }
+                        Valores numOrden = dbContext.Valores.OrderBy(v=>v.id_valor).First();
+                        var numero=ProteccionFolios.SiguienteNumero(numOrden.numero_orden);
                         while (dbContext.Ordenes.Any(o => o.numero == numero))
                             numero = checked(numero + 1);
 
@@ -439,6 +448,8 @@ namespace ImpresosAlvarez
                         dbContext.SaveChanges();
                         ClasificacionDiseno.GuardarAlta(dbContext, nuevaOrden.id_orden, tipoDiseno);
                         FlujoDisenoPruebas.RegistrarAlta(dbContext, nuevaOrden, dtpEntregaPrueba.SelectedDate.Value, UsuarioRecepcion?.id_usuario, recibe, ClienteElegido.nombre, TipoOrden == "LONA/VINIL" ? tbCorreoLona.Text.Trim() : null, receptor.Id);
+                        ProteccionFolios.RegistrarGuardado(dbContext,ProteccionFolios.Orden,solicitudAlta,nuevaOrden.id_orden,
+                            numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
                         transaction.Commit();
                         idGuardado = nuevaOrden.id_orden;
                         folioGuardado = numero;
@@ -451,6 +462,11 @@ namespace ImpresosAlvarez
                     }
                 }
             }
+            return ImprimirOrdenGuardada(idGuardado,folioGuardado,confirmar);
+        }
+
+        private int ImprimirOrdenGuardada(int idGuardado,int folioGuardado,bool confirmar)
+        {
             try
             {
                 UltimoPdf = GenerarPdfOrden(folioGuardado);
@@ -578,6 +594,7 @@ namespace ImpresosAlvarez
                         if (!AccesosAreaDesarrollo.Receptores().Any(p => p.Id == receptor.Id && p.Nombre == receptor.Nombre))
                             throw new InvalidOperationException("La persona seleccionada ya no tiene autorización.");
                         orden.quien_recibio = receptor.Nombre;
+                        db.Database.ExecuteSqlCommand("UPDATE dbo.Ordenes SET id_receptor_operativo=@p0 WHERE id_orden=@p1;",receptor.Id,id);
                     }
                     if (lona)
                     {
@@ -661,11 +678,21 @@ namespace ImpresosAlvarez
             return id;
         }
 
+        internal bool OrdenGuardada { get; private set; }
         internal string UltimoPdf { get; private set; }
 
         private void btnCancelar_Click(object sender, RoutedEventArgs e)
         {
             this.Close();
+        }
+
+        private void ActualizarReceptores(object sender,EventArgs e)
+        {
+            int? elegido=(tbRecibe.SelectedItem as AccesosAreaDesarrollo.Persona)?.Id;
+            string anterior=tbRecibe.Text;
+            tbRecibe.ItemsSource=AccesosAreaDesarrollo.Receptores();
+            if(elegido.HasValue)tbRecibe.SelectedValue=elegido.Value;
+            if(!elegido.HasValue && ordenEnEdicion.HasValue)tbRecibe.Text=anterior;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)

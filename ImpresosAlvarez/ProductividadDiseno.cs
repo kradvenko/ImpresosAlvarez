@@ -20,7 +20,7 @@ namespace ImpresosAlvarez
         {
             using(var db=new ImpresosBDEntities())
                 return db.Database.SqlQuery<Evento>(@"
-SELECT m.id_orden AS Id,CASE WHEN m.accion=N'Terminar' THEN m.actor ELSE m.nuevo END AS Persona,
+SELECT m.id_orden AS Id,COALESCE(personal.nombre COLLATE DATABASE_DEFAULT,CASE WHEN m.accion=N'Terminar' THEN m.actor ELSE m.nuevo END) AS Persona,
  m.accion AS Accion,m.tipo_diseno AS Tipo,CASE WHEN m.accion IN(N'Terminar',N'Cerrar al enviar') THEN f.terminada_utc END AS Fin,
  m.entrega_cierre AS Entrega,
  CASE WHEN m.accion=N'Terminar' AND f.iniciada_utc IS NOT NULL AND f.terminada_utc>=f.iniciada_utc
@@ -33,11 +33,13 @@ SELECT m.id_orden AS Id,CASE WHEN m.accion=N'Terminar' THEN m.actor ELSE m.nuevo
  CASE WHEN m.accion IN(N'Terminar',N'Cerrar al enviar') AND a.momento_utc IS NOT NULL
       THEN DATEDIFF(second,a.momento_utc,f.terminada_utc) END AS Transcurrido
  FROM dbo.MovimientosDisenoPruebas m JOIN dbo.FlujoDisenoPruebas f ON f.id_orden=m.id_orden
+ LEFT JOIN dbo.ColaboradorOperativo personal ON personal.id_usuario=m.id_responsable_operativo
  OUTER APPLY (SELECT COUNT(*) AS intervalos,SUM(DATEDIFF(second,e.inicio_utc,e.fin_utc)) AS segundos
  FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=f.id_orden AND e.fin_utc IS NOT NULL) w
  OUTER APPLY (SELECT TOP(1) x.momento_utc FROM dbo.MovimientosDisenoPruebas x
    WHERE x.id_orden=m.id_orden AND x.id_movimiento<m.id_movimiento
-   AND x.accion IN(N'Asignar',N'Reasignar',N'Tomar') AND x.nuevo=CASE WHEN m.accion=N'Terminar' THEN m.actor ELSE m.nuevo END
+   AND x.accion IN(N'Asignar',N'Reasignar',N'Tomar') AND (x.id_responsable_operativo=m.id_responsable_operativo OR
+        (x.id_responsable_operativo IS NULL AND x.nuevo=CASE WHEN m.accion=N'Terminar' THEN m.actor ELSE m.nuevo END))
    ORDER BY x.id_movimiento DESC) a
  WHERE f.area=@p0 AND m.momento_utc>=@p1 AND m.momento_utc<@p2
  AND m.accion IN(N'Asignar',N'Tomar',N'Reasignar',N'Terminar',N'Cerrar al enviar');",area,inicio.ToUniversalTime(),fin.ToUniversalTime()).ToList();
@@ -56,7 +58,8 @@ SELECT m.id_orden AS Id,CASE WHEN m.accion=N'Terminar' THEN m.actor ELSE m.nuevo
             var eventos=Movimientos(area,inicio,fin);
             var cola=FlujoDisenoPruebas.CargarDiseno().Where(o=>o.Area==area).ToList();
             var resumen=new List<Resumen>();
-            foreach(var persona in FlujoDisenoPruebas.Disenadores)
+            foreach(var persona in FlujoDisenoPruebas.DisenadoresAsignables().Concat(eventos.Select(o=>o.Persona))
+                .Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 var propios=eventos.Where(o=>o.Persona==persona).ToList();
                 var actual=cola.Where(o=>o.Responsable==persona).ToList();

@@ -191,8 +191,9 @@ namespace ImpresosAlvarez
 
                     var usuario = (Owner as MainWindow)?.CurrentUser;
                     if (usuario?.tipo != "ADMIN" && usuario?.tipo != "RECEPCION") return;
-                    var editor = new NuevaOrden(f.id_orden, usuario) { Owner = this };
-                    if (editor.ShowDialog() == true) BuscarOrdenes();
+                    var editor = new NuevaOrden(f.id_orden, usuario) { Owner = Owner ?? this };
+                    editor.Closed+=(s,args)=>{if(IsLoaded && editor.OrdenGuardada)BuscarOrdenes();};
+                    editor.Show();
                 }
             }
             else

@@ -10,19 +10,18 @@ namespace ImpresosAlvarez
     internal static class ProduccionDesarrollo
     {
         internal const string Jefe = "JEFE PRODUCCION";
-        internal const string Mele = "Mele";
         internal const string Mili = "MILI";
         internal static readonly string[] ProcesosMili = { "Foliado", "Perforado", "Marca de doblez", "Combinación de procesos", "Otros" };
         internal static bool EsJefe(Usuarios u) => u?.tipo == Jefe;
         internal static bool PuedeOperar(Usuarios u, string area) => u != null &&
-            (u.tipo == "ADMIN" || EsJefe(u) || u.tipo == "TALLER" || u.tipo == (area == Mili ? "IMPRESION" : area));
+            (u.tipo=="ADMIN" || u.tipo==(area==Mili?"IMPRESION":area) || ((EsJefe(u) || u.tipo=="TALLER") && (area=="IMPRESION" || area==Mili || area=="TERMINADO")));
 
         internal static bool PuedeOperarMili(Usuarios u) => PuedeOperar(u, Mili) &&
             (u.tipo == "ADMIN" || EsJefe(u) || Personal(Mili).Any(p => p.Id == u.id_usuario));
 
         internal static bool PuedeTransferir(Usuarios u, string origen) => u != null &&
             (u.tipo == "ADMIN" || u.tipo == "RECEPCION" ||
-             (origen == "DISEÑO" && (EsJefe(u) || Login.ActorDeDiseno(u) != null)) ||
+             (origen=="DISEÑO" && Login.ActorDeDiseno(u)!=null) ||
              (origen == Mili && PuedeOperarMili(u)) ||
              ((origen == "IMPRESION" || origen == "TERMINADO") && PuedeOperar(u, origen)));
 
@@ -46,42 +45,10 @@ WHERE a.huella COLLATE Latin1_General_100_BIN2=@huella AND u.estado=N'ACTIVO';",
 
         internal static List<Persona> Personal(string area)
         {
-            if (area == Mili)
-            {
-                var equipo = EntornoAprobado.Ajuste("Entorno.EquipoMili");
-                return Personal("IMPRESION").Where(p => p.Supervisa || string.IsNullOrWhiteSpace(equipo) ||
-                    equipo.Split(';').Any(n => string.Equals(n.Trim(), p.Nombre, StringComparison.OrdinalIgnoreCase))).ToList();
-            }
-            if(!EntornoAprobado.Desarrollo)
-                return AccesosAreaDesarrollo.Personal(area).Select(p=>new Persona{Id=p.Id,Nombre=p.Nombre})
-                    .Concat(AccesosAreaDesarrollo.Personal("MELE").Select(p=>new Persona{Id=p.Id,Nombre=Mele,Supervisa=true}))
-                    .GroupBy(p => p.Nombre, StringComparer.OrdinalIgnoreCase)
-                    .Select(g => g.OrderByDescending(p => p.Supervisa).First()).ToList();
-            if (AccesosAreaDesarrollo.Habilitado())
-            {
-                var personal = AccesosAreaDesarrollo.Personal(area)
-                    .Select(p => new Persona { Id=p.Id, Nombre=p.Nombre }).ToList();
-                foreach (var jefe in AccesosAreaDesarrollo.Personal("MELE"))
-                {
-                    var existente = personal.Find(p => p.Id == jefe.Id);
-                    if (existente != null) existente.Supervisa = true;
-                    else personal.Add(new Persona { Id=jefe.Id, Nombre=jefe.Nombre, Supervisa=true });
-                }
-                return personal;
-            }
-            var lista = new List<Persona>();
-            using (var c = Conexion())
-            using (var cmd = new SqlCommand(@"
-SELECT a.id_usuario,a.alias,a.jefe FROM dbo.AccesoProduccionPruebas a JOIN dbo.Usuarios u ON u.id_usuario=a.id_usuario
-WHERE u.estado=N'ACTIVO' AND (a.jefe=1 OR (@area=N'IMPRESION' AND a.impresion=1) OR (@area=N'TERMINADO' AND a.terminado=1))
-ORDER BY a.jefe,a.alias;", c))
-            {
-                cmd.Parameters.Add("@area", SqlDbType.NVarChar, 12).Value = area;
-                c.Open();
-                using (var r = cmd.ExecuteReader())
-                    while (r.Read()) lista.Add(new Persona { Id = r.GetInt32(0), Nombre = r.GetString(1), Supervisa = r.GetBoolean(2) });
-            }
-            return lista;
+            string departamento=area==Mili?"IMPRESION":area;
+            var jefes=new HashSet<int>(AccesosAreaDesarrollo.Personal("MELE").Select(p=>p.Id));
+            return AccesosAreaDesarrollo.Personal(departamento)
+                .Select(p=>new Persona{Id=p.Id,Nombre=p.Nombre,Supervisa=jefes.Contains(p.Id)}).ToList();
         }
 
         internal static List<Fila> Consultar(string area)
@@ -292,8 +259,7 @@ SELECT 1;";
             }
         }
 
-        internal static List<Persona> ParticipantesTerminado() => Personal("TERMINADO").Concat(Personal("IMPRESION"))
-            .GroupBy(p=>p.Nombre, StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).OrderBy(p=>p.Nombre).ToList();
+        internal static List<Persona> ParticipantesTerminado() => Personal("TERMINADO");
 
         internal static bool IniciarTerminado(Fila fila, Usuarios actor)
         {

@@ -346,14 +346,6 @@ namespace ImpresosAlvarez
             }
         }
 
-        private static readonly string[] NombresEntrega={"VICTOR","VICTOR JR","DON LUIS","JOSE LUIS","AIDE","JASSIEL","LIDIA"};
-
-        private static bool CoincideNombreEntrega(string registrado,string autorizado)
-        {
-            string limpio=string.Join(" ",(registrado??"").Replace(".","").Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries));
-            return FlujoDisenoPruebas.Cultura.CompareInfo.Compare(limpio,autorizado,
-                System.Globalization.CompareOptions.IgnoreCase|System.Globalization.CompareOptions.IgnoreNonSpace)==0;
-        }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
@@ -362,9 +354,7 @@ namespace ImpresosAlvarez
                 ListaClientes = dbContext.Clientes.ToList();
                 tbClientes.AutoCompleteSource = ListaClientes;
 
-                var activos=dbContext.Usuarios.AsNoTracking().Where(u=>u.estado=="ACTIVO").OrderBy(u=>u.id_usuario).ToList();
-                UsuariosEntrega=NombresEntrega.Select(n=>activos.FirstOrDefault(u=>CoincideNombreEntrega(u.nombre,n)))
-                    .Where(u=>u!=null).ToList();
+                UsuariosEntrega=AccesosAreaDesarrollo.Receptores().Select(p=>new Usuarios{id_usuario=p.Id,nombre=p.Nombre}).ToList();
                 cbPersonaEntrega.ItemsSource = UsuariosEntrega;
                 cbPersonaEntrega.DisplayMemberPath = "nombre";
                 cbPersonaEntrega.SelectedValuePath = "id_usuario";
@@ -389,7 +379,7 @@ namespace ImpresosAlvarez
                 return null;
 
             var entrada = FlujoDisenoPruebas.CargarRecepcion().SingleOrDefault(o => o.Id == OrdenElegida.id_orden);
-            if (entrada == null || !FlujoDisenoPruebas.Cambiar(entrada, FlujoDisenoPruebas.Recepcion, "Enviar", null, null, CurrentUser.id_usuario))
+            if (entrada == null || !FlujoDisenoPruebas.Cambiar(entrada, CurrentUser, "Enviar", null, null))
                 return null;
 
             OrdenElegida.estado = "DISEÑO";
@@ -489,7 +479,7 @@ namespace ImpresosAlvarez
                 (fila.Estado != "Asignada" && fila.Estado != "En proceso" && fila.Estado != "Terminada")))
                 throw new InvalidOperationException("Asigna el folio a un diseñador antes de enviarlo.");
             if (!ProduccionDesarrollo.PuedeTransferir(CurrentUser, orden.estado) ||
-                (fila?.Operativa == true && CurrentUser.tipo == "DISEÑO" && Login.ActorDeDiseno(CurrentUser) != fila.Responsable) || !AccesosAreaDesarrollo.Vigente(CurrentUser))
+                (fila?.Operativa == true && CurrentUser.tipo == "DISEÑO" && (fila.ResponsableId.HasValue ? fila.ResponsableId!=CurrentUser.id_usuario : Login.ActorDeDiseno(CurrentUser)!=fila.Responsable)) || !AccesosAreaDesarrollo.Vigente(CurrentUser))
                 throw new InvalidOperationException("Puede enviar el diseñador responsable, Jefatura, Recepción o Administración.");
 
             return DialogoSiguienteProceso(padre, orden, "Folio #" + orden.numero + " · " + (fila?.Area ?? "Diseño") + " · " + orden.nombre_trabajo, pedido, requiereAutorizacion:
@@ -737,15 +727,10 @@ namespace ImpresosAlvarez
                 MessageBox.Show(this,"Selecciona un colaborador autorizado.","Entrega");
                 return;
             }
-            using(var db=new ImpresosBDEntities())
+            if(!AccesosAreaDesarrollo.Receptores().Any(p=>p.Id==responsable.id_usuario))
             {
-                string registrado=db.Usuarios.Where(u=>u.id_usuario==responsable.id_usuario && u.estado=="ACTIVO")
-                    .Select(u=>u.nombre).SingleOrDefault();
-                if(!NombresEntrega.Any(n=>CoincideNombreEntrega(registrado,n)))
-                {
-                    MessageBox.Show(this,"El colaborador ya no está autorizado para entregar.","Entrega");
-                    return;
-                }
+                MessageBox.Show(this,"El colaborador ya no está autorizado para entregar.","Entrega");
+                return;
             }
             if (FlujoDisenoPruebas.TieneFlujo(OrdenElegida.id_orden))
             {

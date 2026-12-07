@@ -21,9 +21,11 @@ namespace ImpresosAlvarez
         private OrdenTablero seleccion;
         private bool consultando, operando, dibujando, completa;
         private int versionHistorial;
-        private ListBox[] listas;
+        private ListBox[] listas=new ListBox[0];
+        private string[] personal=new string[0];
 
         private readonly string actor;
+        private string actorActual;
         internal int? IdUsuario { get; set; }
         private readonly bool supervision;
         private bool cerrada, refrescoPendiente;
@@ -39,11 +41,6 @@ namespace ImpresosAlvarez
             ControlesOperativos.Visibility = supervision ? Visibility.Collapsed : Visibility.Visible;
             Title = (supervision ? "Impresos Álvarez · Supervisión de Diseño" : "Impresos Álvarez · Operación de Diseño") + SufijoEntorno;
             Cabecera.Text = "Impresos Álvarez · Diseño y Plotter" + SufijoEntorno;
-            listas = new[] { Pendientes, Jorge, Mireya, Giovanni };
-            if(!supervision)foreach(var lista in listas)MenuReimpresion.Agregar(lista,f=>((Fila)f).Orden.Numero);
-            Asignado.ItemsSource = supervision ? FlujoDisenoPruebas.Disenadores : FlujoDisenoPruebas.DisenadoresAsignables();
-            if (Asignado.Items.Contains(actor)) Asignado.SelectedItem = actor;
-            else Asignado.SelectedIndex = 0;
             reloj.Tick += (o, e) => Reloj.Text = DateTime.Now.ToString("dd MMM · HH:mm:ss", FlujoDisenoPruebas.Cultura);
             consulta.Tick += async (o, e) => { if (!operando) await Actualizar(); };
             rotacionTv.Tick += (o, e) =>
@@ -53,7 +50,7 @@ namespace ImpresosAlvarez
             };
         }
 
-        private string Actor { get { return actor; } }
+        private string Actor => personal.Length==0 ? actor : actorActual??actor;
         private string Vista { get { return (Area.SelectedItem as ComboBoxItem)?.Tag as string; } }
 
         private string EstadoVista => (FiltroEstado?.SelectedItem as ComboBoxItem)?.Tag as string ?? "Activas";
@@ -115,7 +112,20 @@ namespace ImpresosAlvarez
             consultando = true;
             try
             {
-                datos = await Task.Run(() => FlujoDisenoPruebas.CargarDiseno());
+                var usuario=(Owner as MainWindow)?.CurrentUser;
+                var lectura=await Task.Run(() => new { Ordenes=FlujoDisenoPruebas.CargarDiseno(),
+                    Personal=FlujoDisenoPruebas.DisenadoresAsignables(),Actor=Login.ActorDeDiseno(usuario) });
+                actorActual=lectura.Actor;
+                if(!supervision)PerfilActual.Text=actorActual??"Sin permiso operativo";
+                datos=lectura.Ordenes;
+                if(!personal.SequenceEqual(lectura.Personal))
+                {
+                    personal=lectura.Personal;
+                    var anterior=Asignado.SelectedItem;
+                    Asignado.ItemsSource=personal;
+                    Asignado.SelectedItem=anterior??actor;
+                    if(Asignado.SelectedIndex<0)Asignado.SelectedIndex=0;
+                }
                 if (cerrada) return;
                 Mostrar();
                 Conexion.Text = NombreConexion + " · " + DateTime.Now.ToString("HH:mm:ss");
@@ -179,10 +189,26 @@ namespace ImpresosAlvarez
             dibujando = true;
             try
             {
-                Llenar(Pendientes,TituloPendientes,"Cola general",visibles.Where(f => !FlujoDisenoPruebas.Disenadores.Contains(f.Orden.Responsable)));
-                Llenar(Jorge,TituloJorge,"Jorge",visibles.Where(f => f.Orden.Responsable == "Jorge"));
-                Llenar(Mireya,TituloMireya,"Mireya",visibles.Where(f => f.Orden.Responsable == "Mireya"));
-                Llenar(Giovanni,TituloGiovanni,"Giovanni",visibles.Where(f => f.Orden.Responsable == "Giovanni"));
+                var responsables=personal.Concat(visibles.Select(f=>f.Orden.Responsable))
+                    .Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var columnas=new List<ListBox>();
+                ColumnasArea.Children.Clear();
+                foreach(var nombre in new[]{""}.Concat(responsables))
+                {
+                    var lista=new ListBox{Style=(Style)FindResource("ListaOrdenes")};
+                    lista.SelectionChanged+=Orden_Seleccionada;
+                    if(!supervision)MenuReimpresion.Agregar(lista,f=>((Fila)f).Orden.Numero);
+                    var titulo=new TextBlock{Background=System.Windows.Media.Brushes.MidnightBlue,
+                        Foreground=System.Windows.Media.Brushes.White,Padding=new Thickness(7),FontSize=15,FontWeight=FontWeights.Bold};
+                    var panel=new DockPanel();
+                    DockPanel.SetDock(titulo,Dock.Top);
+                    panel.Children.Add(titulo);panel.Children.Add(lista);
+                    ColumnasArea.Children.Add(new Border{Child=panel,Margin=new Thickness(4),Padding=new Thickness(6),
+                        MinWidth=220,Background=System.Windows.Media.Brushes.White,CornerRadius=new CornerRadius(5)});
+                    Llenar(lista,titulo,nombre==""?"Cola general":nombre,visibles.Where(f=>f.Orden.Responsable==nombre));
+                    columnas.Add(lista);
+                }
+                listas=columnas.ToArray();
                 foreach (var lista in listas)
                 {
                     var fila = ((IEnumerable<Fila>)lista.ItemsSource).FirstOrDefault(f => f.Orden.Id == seleccionado);
@@ -256,13 +282,13 @@ namespace ImpresosAlvarez
             }
         }
 
-        private bool Encargado => Actor == FlujoDisenoPruebas.Encargado || Actor == ProduccionDesarrollo.Mele;
+        private bool Encargado => (Owner as MainWindow)?.CurrentUser?.tipo=="ADMIN";
 
         private bool PuedeEnviar =>
             seleccion?.Departamento == "DISEÑO" && (!seleccion.Operativa ||
             (seleccion.Responsable != "" &&
             (seleccion.Estado == "Asignada" || seleccion.Estado == "En proceso" || seleccion.Estado == "Terminada") &&
-            (Encargado || seleccion.Responsable == Actor)));
+            (Encargado || (seleccion.ResponsableId.HasValue ? seleccion.ResponsableId==IdUsuario : seleccion.Responsable==Actor))));
 
         private void Botones()
         {
@@ -327,7 +353,7 @@ namespace ImpresosAlvarez
                 {
                     if (!AccesosAreaDesarrollo.Vigente(usuario))
                         throw new InvalidOperationException("Identidad sin permiso vigente. Vuelve a iniciar sesión.");
-                    return FlujoDisenoPruebas.Cambiar(orden, actor, accion, nuevo, motivo, IdUsuario);
+                    return FlujoDisenoPruebas.Cambiar(orden, usuario, accion, nuevo, motivo);
                 });
                 string confirmacion = accion + " registrada.";
                 Aviso.Text = aceptada ? "#" + orden.Numero + " · " + confirmacion : "La orden cambió o la acción ya se aplicó. Selecciónala de nuevo.";
@@ -364,7 +390,7 @@ namespace ImpresosAlvarez
             WindowState = WindowState.Normal;
             WindowStyle = completa ? WindowStyle.None : WindowStyle.SingleBorderWindow;
             WindowState = WindowState.Maximized;
-            Herramientas.Visibility = Acciones.Visibility = ColumnasArea.Visibility = completa ? Visibility.Collapsed : Visibility.Visible;
+            Herramientas.Visibility = Acciones.Visibility = OperacionColumnas.Visibility = completa ? Visibility.Collapsed : Visibility.Visible;
             ColumnasTv.Visibility = PieTv.Visibility = completa ? Visibility.Visible : Visibility.Collapsed;
             Cabecera.Text = (completa ? "Impresos Álvarez · " + (Vista == "Plotter" ? "Plotter" : "Diseño gráfico")
                 : "Impresos Álvarez · Diseño y Plotter") + SufijoEntorno;
@@ -390,15 +416,21 @@ namespace ImpresosAlvarez
                 .OrderBy(f => f.Riesgo)
                 .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
                 .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue).ThenBy(f => f.Orden.Id).ToList();
-            var responsables = new[] { "", "Jorge", "Mireya", "Giovanni" };
+            var equipo=personal.Concat(cola.Select(f=>f.Orden.Responsable)).Where(n=>!string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            int capacidad=Math.Max(1,(int)((ColumnasTv.ActualHeight-70)/138));
+            int paginasOrden=Math.Max(1,(cola.GroupBy(f=>f.Orden.Responsable).Select(g=>g.Count()).DefaultIfEmpty().Max()+capacidad-1)/capacidad);
+            int grupos=Math.Max(1,(equipo.Length+2)/3);
+            paginasTv=paginasOrden*grupos;
+            paginaTv=Math.Min(paginaTv,paginasTv-1);
+            var responsables=new[]{""}.Concat(equipo.Skip((paginaTv/paginasOrden)*3).Take(3)).ToArray();
             var titulos = new[] { TvTitulo0, TvTitulo1, TvTitulo2, TvTitulo3 };
             var listasTv = new[] { TvLista0, TvLista1, TvLista2, TvLista3 };
-            var columnas = responsables.Select(persona => cola.Where(f => persona == "" ? !FlujoDisenoPruebas.Disenadores.Contains(f.Orden.Responsable) : f.Orden.Responsable == persona).ToList()).ToArray();
-            int capacidad = Math.Max(1, (int)((ColumnasTv.ActualHeight - 70) / 138));
-            paginasTv = Math.Max(1, (columnas.Max(c => c.Count) + capacidad - 1) / capacidad);
-            paginaTv = Math.Min(paginaTv, paginasTv - 1);
-            for (int i = 0; i < responsables.Length; i++)
+            var columnas=responsables.Select(n=>cola.Where(f=>f.Orden.Responsable==n).ToList()).ToArray();
+            for(int i=0;i<listasTv.Length;i++)
             {
+                ((UIElement)ColumnasTv.Children[i]).Visibility=i<responsables.Length?Visibility.Visible:Visibility.Collapsed;
+                if(i>=responsables.Length)continue;
                 string persona = responsables[i];
                 int cantidad = columnas[i].Count;
                 if (i == 0) titulos[i].Text = "Cola general · " + cantidad;
@@ -407,7 +439,7 @@ namespace ImpresosAlvarez
                     int terminadas = ordenes.Count(o => o.Responsable == persona && o.DiaFin == DateTime.Today);
                     titulos[i].Text = persona + " · " + cantidad + " | Hoy " + terminadas;
                 }
-                listasTv[i].ItemsSource = columnas[i].Skip(paginaTv * capacidad).Take(capacidad).ToList();
+                listasTv[i].ItemsSource = columnas[i].Skip((paginaTv % paginasOrden) * capacidad).Take(capacidad).ToList();
             }
 
             EstadoTv.Text = "Página " + (paginaTv + 1) + " de " + paginasTv + "   ·   " +

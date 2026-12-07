@@ -166,7 +166,7 @@ namespace ImpresosAlvarez
                 finally{consultar.IsEnabled=true;}
             };
             w.Loaded+=(s,e)=>consultar.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            w.ShowDialog();
+            w.Show();
         }
     }
 }
