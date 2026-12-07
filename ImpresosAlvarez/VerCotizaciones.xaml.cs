@@ -148,7 +148,21 @@ namespace ImpresosAlvarez
             }
         }
 
+        private readonly Guid solicitudNota=Guid.NewGuid();
+        private bool guardandoNota;
+
         private void Button_Click_2(object sender, RoutedEventArgs e)
+        {
+            if(guardandoNota)return;
+            if(!(Owner is MainWindow principal) || !AccesosAreaDesarrollo.Vigente(principal.CurrentUser))return;
+            guardandoNota=true;
+            var boton=(Button)sender;
+            boton.IsEnabled=false;
+            try{CrearNotaDesdeFormulario();}
+            finally{boton.IsEnabled=true;guardandoNota=false;}
+        }
+
+        private void CrearNotaDesdeFormulario()
         {
             double TotalAbonado = 0;
             if (dpFechaNota.SelectedDate == null)
@@ -205,6 +219,15 @@ namespace ImpresosAlvarez
                         using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
                         using (var transaccionNota = dbContext.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
                         {
+                            ProteccionFolios.Bloquear(dbContext,ProteccionFolios.Nota);
+                            var guardada=ProteccionFolios.BuscarGuardado(dbContext,ProteccionFolios.Nota,solicitudNota);
+                            if(guardada!=null)
+                            {
+                                transaccionNota.Commit();
+                                MessageBox.Show(this,"La nota "+guardada.Folio+" ya quedó guardada. Puedes reimprimirla desde Corte Diario.","Nota guardada");
+                                Close();
+                                return;
+                            }
                             foreach (CotizacionLlenado item in _cotizacion)
                             {
                                 if (item.IdOrden > 0)
@@ -353,6 +376,7 @@ namespace ImpresosAlvarez
 
                             dbContext.SaveChanges();
 
+                            ProteccionFolios.RegistrarGuardado(dbContext,ProteccionFolios.Nota,solicitudNota,Nota.id_nota,Nota.numero);
                             transaccionNota.Commit();
                             try
                             {

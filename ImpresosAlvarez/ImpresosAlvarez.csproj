@@ -598,6 +598,7 @@
     </Compile>
     <Compile Include="AccesosAreaDesarrollo.cs" />
     <Compile Include="CatalogoPersonal.cs" />
+    <Compile Include="ProteccionFolios.cs" />
     <Compile Include="ArchivosDePruebas.cs" />
     <Compile Include="CatalogoPapel.cs" />
     <Compile Include="ClasificacionDiseno.cs" />

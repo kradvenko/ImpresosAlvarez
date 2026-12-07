@@ -17,15 +17,6 @@ namespace ImpresosAlvarez
 
         private static SqlConnection Conexion()=>EntornoAprobado.Conexion();
 
-        internal static void ReservarFolio(ImpresosBDEntities db)
-        {
-            db.Database.ExecuteSqlCommand(@"
-DECLARE @resultado int;
-EXEC @resultado = sys.sp_getapplock @Resource=N'ImpresosAlvarez.Pruebas.Folio',
- @LockMode=N'Exclusive', @LockOwner=N'Transaction', @LockTimeout=5000;
-IF @resultado < 0 THROW 50003,N'No fue posible reservar el folio. Intente de nuevo.',1;");
-        }
-
         internal static void RegistrarAlta(ImpresosBDEntities db, Ordenes orden, DateTime fecha, int? usuario, string recibidoPor, string cliente, string correo, int? receptor = null)
         {
             var bitacora = new Bitacora

@@ -1,4 +1,4 @@
-﻿using ImpresosAlvarez.Clases;
+using ImpresosAlvarez.Clases;
 using ImpresosAlvarez.Entity;
 using Syncfusion.Windows.Controls.Input;
 using System;
@@ -296,34 +296,34 @@ namespace ImpresosAlvarez
         private void btnFacturaDigital_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
-            FacturaDigital factura = new FacturaDigital();
+            FacturaDigital factura = new FacturaDigital { Owner=this };
             factura.Show();
         }
 
         private void btnComplemento_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
-            ComplementoPago complemento = new ComplementoPago();
+            ComplementoPago complemento = new ComplementoPago { Owner=this };
             complemento.Show();
         }
 
         private void btnCobranzaPendiente_Click(object sender, RoutedEventArgs e)
         {
             if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
-            new CobranzaPendiente(ReferenceEquals(sender, btnFacturasSinPagar)) { Owner = this }.ShowDialog();
+            new CobranzaPendiente(ReferenceEquals(sender, btnFacturasSinPagar)) { Owner = this }.Show();
         }
 
         private void btnControlFacturas_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
-            ControlFacturas control = new ControlFacturas();
+            ControlFacturas control = new ControlFacturas { Owner=this };
             control.Show();
         }
 
         private void btnControlComplementos_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
-            ControlComplementos control = new ControlComplementos();
+            ControlComplementos control = new ControlComplementos { Owner=this };
             control.Show();
         }
 
@@ -413,14 +413,14 @@ namespace ImpresosAlvarez
         private void btnTrabajosEnMili_Click(object sender, RoutedEventArgs e)
         {
             if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, ProduccionDesarrollo.Mili)) return;
-            new TrabajosImpresion(CurrentUser, ProduccionDesarrollo.Mili) { Owner = this }.ShowDialog();
+            new TrabajosImpresion(CurrentUser, ProduccionDesarrollo.Mili) { Owner = this }.Show();
         }
 
         private void btnTrabajosEnImpresion_Click(object sender, RoutedEventArgs e)
         {
             if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, "IMPRESION")) return;
             TrabajosImpresion pendientes = new TrabajosImpresion(CurrentUser) { Owner = this };
-            pendientes.ShowDialog();
+            pendientes.Show();
         }
 
         private void btnDiseno_Click(object sender, RoutedEventArgs e)
@@ -463,13 +463,13 @@ namespace ImpresosAlvarez
         {
             if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
             var orden = new NuevaOrden { Owner = this, UsuarioRecepcion = CurrentUser };
-            orden.ShowDialog();
+            orden.Show();
         }
 
         private void btnReimprimirOrden_Click(object sender, RoutedEventArgs e)
         {
             ReimprimirOrden Re = new ReimprimirOrden() { Owner = this };
-            Re.ShowDialog();
+            Re.Show();
         }
 
         private void btnTrabajosEntregados_Click(object sender, RoutedEventArgs e)
@@ -488,7 +488,7 @@ namespace ImpresosAlvarez
         {
             if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, "TERMINADO")) return;
             TrabajosTerminado pendienste = new TrabajosTerminado() { Owner = this };
-            pendienste.ShowDialog();
+            pendienste.Show();
         }
 
         private void btnTerminado_Click(object sender, RoutedEventArgs e)
@@ -526,7 +526,7 @@ namespace ImpresosAlvarez
             if (CurrentUser?.tipo != "ADMIN") return;
             if (!AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
             ControlUsuarios usuarios = new ControlUsuarios(CurrentUser) { Owner = this };
-            usuarios.ShowDialog();
+            usuarios.Show();
         }
 
         private void btnAdministracion_Click(object sender, RoutedEventArgs e)
@@ -543,13 +543,13 @@ namespace ImpresosAlvarez
         private void btnSeguimiento_Click(object sender, RoutedEventArgs e)
         {
             SeguimientoOrdenes seg = new SeguimientoOrdenes(CurrentUser) { Owner = this };
-            seg.ShowDialog();
+            seg.Show();
         }
 
         private void btnClientes_Click(object sender, RoutedEventArgs e)
         {
             ControlClientes clientes = new ControlClientes() { Owner = this };
-            clientes.ShowDialog();
+            clientes.Show();
         }
 
         private void btnOrdenesSinFactura_Click(object sender, RoutedEventArgs e)
@@ -563,48 +563,48 @@ namespace ImpresosAlvarez
         {
             if (!PuedeRecepcion) return;
             ControlNotas notas = new ControlNotas() { Owner = this };
-            notas.ShowDialog();
+            notas.Show();
         }
 
         private void btnClientesSinOrdenes_Click(object sender, RoutedEventArgs e)
         {
             ClientesSinOrdenes cso = new ClientesSinOrdenes() { Owner = this };
-            cso.ShowDialog();
+            cso.Show();
         }
 
         private void btnVentaDirecta_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             NuevaVentaDirecta ventadirecta = new NuevaVentaDirecta(this) { Owner = this };
-            ventadirecta.ShowDialog();
+            ventadirecta.Show();
         }
 
         private void btnReporteVentasDirectas_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             ReporteVentasDirectas reporte = new ReporteVentasDirectas() { Owner = this };
-            reporte.ShowDialog();
+            reporte.Show();
         }
 
         private void btnCorteDiario_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             CorteDiario corte = new CorteDiario() { Owner = this };
-            corte.ShowDialog();
+            corte.Show();
         }
 
         private void btnFacturasPendientesPago_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             PendientesPorPagar pendientes = new PendientesPorPagar() { Owner = this };
-            pendientes.ShowDialog();
+            pendientes.Show();
         }
 
         private void btnNotasPendientesPorPagar_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             NotasPendientesPorPagar pendientes = new NotasPendientesPorPagar() { Owner = this };
-            pendientes.ShowDialog();
+            pendientes.Show();
         }
     }
 }

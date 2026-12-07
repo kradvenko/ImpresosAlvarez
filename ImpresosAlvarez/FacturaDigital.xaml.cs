@@ -1,4 +1,4 @@
-﻿using Gma.QrCodeNet.Encoding;
+using Gma.QrCodeNet.Encoding;
 using Gma.QrCodeNet.Encoding.Windows.Render;
 using ImpresosAlvarez.Clases;
 using ImpresosAlvarez.Entity;
@@ -85,6 +85,8 @@ namespace ImpresosAlvarez
         int FolioActual;
 
         private bool timbreValido;
+        private bool emitiendoFactura, facturaPorConciliar;
+        private Guid? solicitudFiscal;
 
         List<FormasPago> _FormasPago;
         List<UsosCFDI> _UsosCFDI;
@@ -341,7 +343,8 @@ namespace ImpresosAlvarez
         }
 
         private void btnPrefacturar_Click(object sender, RoutedEventArgs e)
-        {            
+        {
+            if(!PuedePrepararFactura())return;
             if (cbContribuyentes.Text.Contains("JOSE"))
             {
                 rutaCertificado = @"C:\Impresos\Jose\Certificado.cer";
@@ -409,6 +412,7 @@ namespace ImpresosAlvarez
 
         private void btnFacturar_Click(object sender, RoutedEventArgs e)
         {
+            if(!PuedePrepararFactura() || emitiendoFactura || facturaPorConciliar)return;
             if (MessageBox.Show("Desea facturar?", "ATENCION", MessageBoxButton.YesNo) == MessageBoxResult.No)
             {
                 return;
@@ -490,14 +494,7 @@ namespace ImpresosAlvarez
             datosFacturaElectronica.domicilioEmisorCodigoPostal = "44970";
             */
 
-            CargarXMLTemplate();
-            FacturacionElectronica(true);
-            if (timbreValido)
-            {
-                ImprimirPDF(true);
-                GuardarFactura();
-                EnviarPorCorreo();
-            }
+            EmitirConReserva(false);
         }
 
         private void btnCancelar_Click(object sender, RoutedEventArgs e)
@@ -547,8 +544,6 @@ namespace ImpresosAlvarez
                 XML = XML.Replace("NoCertificado=\"\"", "NoCertificado=\"" + numCertificado + "\"");
                 XML = XML.Replace("Certificado=\"\"", "Certificado=\"" + certificadoStr + "\"");
 
-                File.WriteAllText(@"C:\Impresos\Facturacion\XML_3_3.xml", XML);
-
                 GenerarXML();
 
                 System.Security.SecureString passwordSeguro = new System.Security.SecureString();
@@ -564,8 +559,6 @@ namespace ImpresosAlvarez
 
                 XML = XML.Replace("Sello=\"\"", "Sello=\"" + strSello + "\"");
 
-                File.WriteAllText(@"C:\Impresos\XML_3_3.xml", XML);
-
                 Directory.CreateDirectory(@"C:\Impresos\Facturas\" + _clienteElegido.nombre);
                 string fileName = @"C:\Impresos\Facturas\" + _clienteElegido.nombre + @"\pre_" + cbContribuyentes.SelectedValue.ToString() + "_" + FolioActual + "_" + fechaFactura.Replace("/", "-").Replace(":", "-") + ".xml";
 
@@ -574,13 +567,27 @@ namespace ImpresosAlvarez
             }
             catch (Exception exc)
             {
+                if(bTimbrar)throw;
                 MessageBox.Show("Error: " + exc.Message);
+                return;
             }
 
             if (bTimbrar)
             {
                 Timbrar();
             }
+        }
+
+        private void RegistrarEnvioFiscal(string documento)
+        {
+            var xml=new XmlDocument { XmlResolver=null };
+            xml.LoadXml(documento);
+            var comprobante=xml.DocumentElement;
+            if(!solicitudFiscal.HasValue || comprobante==null || comprobante.LocalName!="Comprobante" ||
+               comprobante.GetAttribute("Folio")!=FolioActual.ToString(System.Globalization.CultureInfo.InvariantCulture) ||
+               comprobante.GetAttribute("Serie")!=(Es40?"-":serie))
+                throw new InvalidOperationException("El comprobante no coincide con la serie y el folio reservados.");
+            ProteccionFolios.MarcarEnvioFactura(solicitudFiscal.Value);
         }
 
         private void Timbrar()
@@ -597,7 +604,8 @@ namespace ImpresosAlvarez
                 // obtiene el token
                 wsAutenticarResponse resp = serv.Autenticar(usuario, pass);
 
-                // seccion timbre
+                // Se registra la intención antes de la llamada externa.
+                RegistrarEnvioFiscal(cfdixml);
                 respTimbre = serv.Timbrar(cfdixml, resp.token);
                 //Console.Write(respTimbre.cfdi);
                 if (respTimbre.cfdi != null && respTimbre.cfdi.Trim().Length > 0)
@@ -636,7 +644,8 @@ namespace ImpresosAlvarez
                 // obtiene el token
                 wsAutenticarResponse resp = serv.Autenticar(usuario, pass);
 
-                // seccion timbre
+                // Se registra la intención antes de la llamada externa.
+                RegistrarEnvioFiscal(cfdixml);
                 respTimbre = serv.Timbrar(cfdixml, resp.token);
                 //Console.Write(respTimbre.cfdi);
                 if (respTimbre.cfdi != null && respTimbre.cfdi.Trim().Length > 0)
@@ -1066,8 +1075,6 @@ namespace ImpresosAlvarez
             }
 
             XML = xDoc.InnerXml;
-
-            File.WriteAllText(@"C:\Impresos\Facturacion\XML_3_3.xml", XML);
         }
 
         private String GenerarCadenaOriginal()
@@ -1077,8 +1084,8 @@ namespace ImpresosAlvarez
             try
             {
                 //Cargar el XML
-                StreamReader reader = new StreamReader(@"C:\Impresos\Facturacion\XML_3_3.xml");
-                XPathDocument myXPathDoc = new XPathDocument(reader);
+                XPathDocument myXPathDoc;
+                using (var reader = new StringReader(XML)) myXPathDoc = new XPathDocument(reader);
 
                 //Cargando el XSLT
                 XslCompiledTransform myXslTrans = new XslCompiledTransform();
@@ -1096,8 +1103,9 @@ namespace ImpresosAlvarez
                 cadenaOriginal = str.ToString();
 
             }
-            catch (Exception exc)
+            catch(Exception exc)
             {
+                if(emitiendoFactura)throw;
                 cadenaOriginal = exc.Message;
             }
 
@@ -1945,7 +1953,7 @@ namespace ImpresosAlvarez
             }
         }
 
-        private void GuardarFactura()
+        private bool GuardarFactura()
         {
             using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
             {
@@ -2023,14 +2031,6 @@ namespace ImpresosAlvarez
 
                         dbContext.SaveChanges();
 
-                        Contribuyentes cont = new Contribuyentes();
-                        int idContribuyente = int.Parse(cbContribuyentes.SelectedValue.ToString());
-
-                        cont = dbContext.Contribuyentes.Where(C => C.id_contribuyente == idContribuyente).FirstOrDefault();
-                        cont.numero_factura = (int.Parse(cont.numero_factura) + 1).ToString();
-
-                        dbContext.SaveChanges();
-
                         Entity.FacturaDigital fdigital = new Entity.FacturaDigital();
                         fdigital.id_factura = factura.id_factura;
                         fdigital.xml = XMLTimbrado;
@@ -2059,15 +2059,16 @@ namespace ImpresosAlvarez
                         dbContext.FacturaDigital.Add(fdigital);
 
                         dbContext.SaveChanges();
-
+                        ProteccionFolios.ConfirmarFactura(dbContext,solicitudFiscal.Value,factura.id_factura);
                         transaction.Commit();
 
                         this.Close();
+                        return true;
                     }
                     catch (Exception exc)
                     {
-                        transaction.Rollback();
-                        MessageBox.Show(exc.Message);
+                        MessageBox.Show(exc.GetBaseException().Message);
+                        return false;
                     }
                 }
             }
@@ -2728,7 +2729,8 @@ namespace ImpresosAlvarez
         }
 
         private void btnFacturar4_Click(object sender, RoutedEventArgs e)
-        {            
+        {
+            if(!PuedePrepararFactura() || emitiendoFactura || facturaPorConciliar)return;
             if (MessageBox.Show("Desea facturar en versión 4.0?", "ATENCION", MessageBoxButton.YesNo) == MessageBoxResult.No)
             {
                 return;
@@ -2823,19 +2825,62 @@ namespace ImpresosAlvarez
                 return;
             }            
 
-            CargarXML4Template();
-            FacturacionElectronica40(true);
-            if (timbreValido)
-            {
-                GuardarFactura();
-                if (ImprimirPDF(true))
-                {
-                    EnviarPorCorreo();
-                }
-                else
-                {
+            EmitirConReserva(true);
+        }
 
+        private bool PuedePrepararFactura()
+        {
+            if(EntornoAprobado.EsAislado)
+            {
+                MessageBox.Show(this,"El entorno de pruebas mantiene bloqueados los certificados y el envío fiscal real.","Facturación");
+                return false;
+            }
+            var usuario=(Owner as MainWindow)?.CurrentUser;
+            return (usuario?.tipo=="ADMIN" || usuario?.tipo=="RECEPCION") && AccesosAreaDesarrollo.Vigente(usuario);
+        }
+
+        private void EmitirConReserva(bool cfdi40)
+        {
+            if(emitiendoFactura || facturaPorConciliar || !(cbContribuyentes.SelectedValue is int emisor))return;
+            emitiendoFactura=true;
+            Es40=cfdi40;
+            btnFacturar4.IsEnabled=false;
+            timbreValido=false;
+            solicitudFiscal=Guid.NewGuid();
+            bool guardada=false;
+            try
+            {
+                if(cfdi40)CargarXML4Template();
+                else CargarXMLTemplate();
+                FolioActual=ProteccionFolios.ReservarFactura(solicitudFiscal.Value,emisor,cfdi40?"-":serie);
+                lblFolio.Content=FolioActual.ToString();
+                if(cfdi40)FacturacionElectronica40(true);
+                else FacturacionElectronica(true);
+                if(!timbreValido)return;
+
+                guardada=GuardarFactura();
+                if(guardada && ImprimirPDF(true))EnviarPorCorreo();
+            }
+            catch(Exception ex)
+            {
+                MessageBox.Show(ex.GetBaseException().Message,"Facturación");
+            }
+            finally
+            {
+                if(!guardada)
+                {
+                    try
+                    {
+                        string estado=ProteccionFolios.CerrarIntentoFactura(solicitudFiscal.Value);
+                        facturaPorConciliar=estado=="ENVIADA" || estado=="GUARDADA";
+                    }
+                    catch(Exception){facturaPorConciliar=true;}
+                    if(facturaPorConciliar)
+                        MessageBox.Show("El resultado fiscal requiere comprobación. Consulta el folio con el PAC y Control de facturas antes de volver a emitir.","Facturación");
                 }
+                solicitudFiscal=null;
+                emitiendoFactura=false;
+                btnFacturar4.IsEnabled=!facturaPorConciliar;
             }
         }
 
@@ -2874,8 +2919,6 @@ namespace ImpresosAlvarez
 
                 XML = XML.Replace("NoCertificado=\"\"", "NoCertificado=\"" + numCertificado + "\"");
                 XML = XML.Replace("Certificado=\"\"", "Certificado=\"" + certificadoStr + "\"");
-
-                File.WriteAllText(@"C:\Impresos\Facturacion\XML_4_0.xml", XML);
                 
                 GenerarXML40();
                 
@@ -2894,8 +2937,6 @@ namespace ImpresosAlvarez
                 
                 XML = XML.Replace("Sello=\"\"", "Sello=\"" + strSello + "\"");
 
-                File.WriteAllText(@"C:\Impresos\XML_4_0.xml", XML);
-
                 Directory.CreateDirectory(@"C:\Impresos\Facturas\" + _clienteElegido.nombre.Replace("\"", ""));
                 string fileName = @"C:\Impresos\Facturas\" + _clienteElegido.nombre.Replace("\"", "") + @"\pre_" + cbContribuyentes.SelectedValue.ToString() + "_" + FolioActual + "_" + fechaFactura.Replace("/", "-").Replace(":", "-") + ".xml";
 
@@ -2904,7 +2945,9 @@ namespace ImpresosAlvarez
             }
             catch (Exception exc)
             {
+                if(bTimbrar)throw;
                 MessageBox.Show("Error: " + exc.Message);
+                return;
             }
 
             if (bTimbrar)
@@ -2933,11 +2976,14 @@ namespace ImpresosAlvarez
                 datosFacturaElectronica.serie = xAttrib.Value;
 
                 xAttrib = (XmlAttribute)xDoc.SelectSingleNode("//cfdi:Comprobante//@Folio", nms);
-                int IdContribuyente = int.Parse(cbContribuyentes.SelectedValue.ToString());
-                using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
+                if(!emitiendoFactura)
                 {
-                    FolioActual = int.Parse(dbContext.Contribuyentes.Where(F => F.id_contribuyente == IdContribuyente).First().numero_factura);
-                    lblFolio.Content = FolioActual.ToString();
+                    int IdContribuyente = int.Parse(cbContribuyentes.SelectedValue.ToString());
+                    using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
+                    {
+                        FolioActual = int.Parse(dbContext.Contribuyentes.Where(F => F.id_contribuyente == IdContribuyente).First().numero_factura);
+                        lblFolio.Content = FolioActual.ToString();
+                    }
                 }
                 xAttrib.Value = FolioActual.ToString();
                 datosFacturaElectronica.folio = xAttrib.Value;
@@ -3411,11 +3457,10 @@ namespace ImpresosAlvarez
 
                 XML = xDoc.InnerXml;
                 //XML = XML.Replace("&amp;", "&");
-
-                File.WriteAllText(@"C:\Impresos\Facturacion\XML_4_0.xml", XML);
             }
-            catch (Exception e)
+            catch(Exception e)
             {
+                if(emitiendoFactura)throw;
                 MessageBox.Show(e.Message);
             }
         }
@@ -3427,8 +3472,8 @@ namespace ImpresosAlvarez
             try
             {
                 //Cargar el XML
-                StreamReader reader = new StreamReader(@"C:\Impresos\Facturacion\XML_4_0.xml");
-                XPathDocument myXPathDoc = new XPathDocument(reader);
+                XPathDocument myXPathDoc;
+                using (var reader = new StringReader(XML)) myXPathDoc = new XPathDocument(reader);
                 
                 //Cargando el XSLT
                 XslCompiledTransform myXslTrans = new XslCompiledTransform();
@@ -3449,8 +3494,9 @@ namespace ImpresosAlvarez
                 cadenaOriginal = cadenaOriginal.Replace("&amp;", "&");
 
             }
-            catch (Exception exc)
+            catch(Exception exc)
             {
+                if(emitiendoFactura)throw;
                 cadenaOriginal = exc.Message;
                 MessageBox.Show(exc.InnerException.Message + " - " + exc.Message);
             }
@@ -3625,6 +3671,7 @@ namespace ImpresosAlvarez
 
         private void Prefacturar()
         {
+            if(!PuedePrepararFactura())return;
             CargarXML4Template();
 
             FacturacionElectronica40(false);
