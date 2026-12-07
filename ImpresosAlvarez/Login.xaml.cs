@@ -1,6 +1,7 @@
-﻿using ImpresosAlvarez.Entity;
+using ImpresosAlvarez.Entity;
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
@@ -17,6 +18,9 @@ namespace ImpresosAlvarez
         {
             InitializeComponent();
             this.parent = parent;
+            Perfil.ItemsSource=new[]{new KeyValuePair<string,string>("","Acceso existente")}.Concat(
+                AccesosAreaDesarrollo.Areas.Select(a=>new KeyValuePair<string,string>(a,AccesosAreaDesarrollo.Etiqueta(a))));
+            Perfil.SelectedIndex=0;
             if (EntornoAprobado.EsAislado)
             {
                 Title = "Inicio de sesión · ENTORNO DE PRUEBAS";
@@ -25,29 +29,32 @@ namespace ImpresosAlvarez
 
         private void tbClave_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter) Ingresar(false);
+            if (e.Key == Key.Enter) Ingresar();
         }
 
         private void btnIngresoTaller_Click(object sender, RoutedEventArgs e)
         {
-            Ingresar(true);
+            Ingresar();
         }
 
-        private void Ingresar(bool taller)
+        private void Ingresar()
         {
             string titulo = EntornoAprobado.EsAislado ? "ENTORNO DE PRUEBAS" : "Inicio de Sesión";
             try
             {
-                bool accesosPorArea = AccesosAreaDesarrollo.Habilitado();
-                string area = accesosPorArea ? AccesosAreaDesarrollo.AutorizarArea(tbClave.Password) : null;
-                var usuario = accesosPorArea
-                    ? (area == null || (taller && area != "IMPRESION") ? null : AccesosAreaDesarrollo.Solicitar(this, area))
-                    : Autenticar(tbClave.Password);
-                if (usuario == null || (taller && !accesosPorArea && !AccesosAreaDesarrollo.PerfilNativo(usuario.tipo, "IMPRESION")))
+                string area=Perfil.SelectedValue as string;
+                string clave=tbClave.Password;
+                tbClave.Clear();
+                Usuarios usuario;
+                if(string.IsNullOrEmpty(area))usuario=Autenticar(clave);
+                else
                 {
-                    MessageBox.Show(this,
-                        taller ? "Ingresa una clave válida con perfil de Taller / Impresión." : "Clave incorrecta o usuario inactivo.",
-                        titulo);
+                    var revision=AccesosAreaDesarrollo.AutorizarArea(area,clave);
+                    usuario=revision.HasValue?AccesosAreaDesarrollo.Solicitar(this,area,revision.Value):null;
+                }
+                if(!AccesosAreaDesarrollo.Vigente(usuario))
+                {
+                    MessageBox.Show(this,"Clave incorrecta, acceso sin configurar o colaborador inactivo.",titulo);
                     return;
                 }
 
@@ -104,24 +111,9 @@ namespace ImpresosAlvarez
 
         internal static string ActorDeDiseno(Usuarios usuario)
         {
-            if (ProduccionDesarrollo.EsJefe(usuario)) return ProduccionDesarrollo.Mele;
-            if (!EntornoAprobado.Desarrollo)
-            {
-                if (TipoDeSesion(usuario?.tipo) == "ADMIN")
-                    return FlujoDisenoPruebas.Encargado;
-                if (usuario?.tipo != "DISEÑO")
-                    return null;
-                return AccesosAreaDesarrollo.Personal("DISENO").SingleOrDefault(p => p.Id == usuario.id_usuario)?.Nombre
-                    ?? usuario.nombre;
-            }
-            if (usuario?.AreaAutenticada == "ADMIN") return FlujoDisenoPruebas.Encargado;
-            if (usuario?.AreaAutenticada == "DISENO")
-                return usuario.nombre;
-            if (usuario == null || !(usuario.nombre ?? "").StartsWith(PrefijoPruebas, StringComparison.Ordinal)) return null;
-            if (usuario.tipo == "ADMIN") return FlujoDisenoPruebas.Encargado;
-            if (usuario.tipo != "DISEÑO") return null;
-            return FlujoDisenoPruebas.Disenadores.SingleOrDefault(persona =>
-                usuario.nombre.StartsWith(PrefijoPruebas + persona.ToUpperInvariant() + " ", StringComparison.Ordinal));
+            if(usuario?.tipo=="ADMIN")return FlujoDisenoPruebas.Encargado;
+            return usuario?.tipo=="DISEÑO"?
+                AccesosAreaDesarrollo.Personal("DISENO").SingleOrDefault(p=>p.Id==usuario.id_usuario)?.Nombre:null;
         }
 
         private void Window_KeyUp(object sender, KeyEventArgs e)

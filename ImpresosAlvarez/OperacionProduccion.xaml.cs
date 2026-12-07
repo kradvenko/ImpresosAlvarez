@@ -37,12 +37,13 @@ namespace ImpresosAlvarez
             ColMaquina.Visibility = Maquina.Visibility = area == "IMPRESION" ? Visibility.Visible : Visibility.Collapsed;
             ColAvance.Visibility = area == "TERMINADO" ? Visibility.Visible : Visibility.Collapsed;
             NombreAcabado.ItemsSource = new[] {"Corte","Doblado","Engrapado","Empastado","Laminado","Suajado","Empacado","Bastilla","Ojillos","Montaje"};
-            if (!consulta && usuario.AreaAutenticada == area)
+            if (!consulta && usuario.AreaAutenticada == area && usuario.RevisionAcceso.HasValue)
             {
                 var cambiar = new Button { Content="Cambiar colaborador", Margin=new Thickness(4) };
                 cambiar.Click += (s,e) =>
                 {
-                    var nuevo = AccesosAreaDesarrollo.Solicitar(this, area);
+                    if(!AccesosAreaDesarrollo.Vigente(this.usuario))return;
+                    var nuevo = AccesosAreaDesarrollo.Solicitar(this, area,this.usuario.RevisionAcceso.Value);
                     if (nuevo == null) return;
                     this.usuario = nuevo;
                     Title = Titulo.Text = nombre + " · " + nuevo.nombre + EntornoAprobado.EtiquetaPruebas;

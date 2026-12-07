@@ -38,8 +38,7 @@ namespace ImpresosAlvarez
         {
             if (sesion == null) sesion = actor = (Owner as MainWindow)?.CurrentUser;
             if (!ProduccionDesarrollo.PuedeOperar(sesion, Area) || !AccesosAreaDesarrollo.Vigente(sesion)) { Close(); return; }
-            var personal = ProduccionDesarrollo.Personal(Area);
-            Responsable.ItemsSource = personal;
+            ActualizarPersonal();
             if (EsMili)
             {
                 ColumnaProcesoMili.Visibility = Visibility.Visible;
@@ -49,8 +48,6 @@ namespace ImpresosAlvarez
             }
             if (sesion.AreaAutenticada == "IMPRESION")
             {
-                Operador.ItemsSource = AccesosAreaDesarrollo.Personal("IMPRESION").Where(persona =>
-                    !EsMili || personal.Any(perfil => perfil.Id == persona.Id)).ToList();
                 Operador.SelectedValue = actor.id_usuario;
             }
             else
@@ -93,10 +90,26 @@ namespace ImpresosAlvarez
                 (EntornoAprobado.EsAislado ? " · ENTORNO DE PRUEBAS" : "");
         }
 
+        private void ActualizarPersonal()
+        {
+            var actuales=ProduccionDesarrollo.Personal(Area);
+            var anterior=(Responsable.ItemsSource as System.Collections.Generic.IEnumerable<ProduccionDesarrollo.Persona>)?.ToArray();
+            if(anterior!=null && anterior.Select(p=>p.Id+"|"+p.Nombre).SequenceEqual(actuales.Select(p=>p.Id+"|"+p.Nombre)))return;
+            var encargado=Responsable.SelectedValue;
+            Responsable.ItemsSource=actuales;
+            if(encargado!=null)Responsable.SelectedValue=encargado;
+            if(sesion?.AreaAutenticada=="IMPRESION")
+            {
+                Operador.ItemsSource=actuales;
+                Operador.SelectedValue=actor.id_usuario;
+            }
+        }
+
         public void CargarOrdenes()
         {
             try
             {
+                ActualizarPersonal();
                 var filas = ProduccionDesarrollo.Consultar(Area).Where(f=>f.Etapa==Area).ToList();
                 using(var db=new ImpresosBDEntities())
                 {

@@ -1,4 +1,4 @@
-﻿using ImpresosAlvarez.Entity;
+using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,7 +31,7 @@ namespace ImpresosAlvarez
         {
             using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
             {
-                UsuariosTaller = dbContext.Usuarios.Where(T => T.tipo == "IMPRESION" && T.estado == "ACTIVO").ToList();
+                UsuariosTaller = AccesosAreaDesarrollo.Personal("TERMINADO").Select(p=>new Usuarios{id_usuario=p.Id,nombre=p.Nombre}).ToList();
                 cbUsuarios.ItemsSource = UsuariosTaller;
                 cbUsuarios.DisplayMemberPath = "nombre";
                 cbUsuarios.SelectedValuePath = "id_usuario";

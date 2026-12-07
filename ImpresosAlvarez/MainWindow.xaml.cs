@@ -18,6 +18,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using System.Deployment.Application;
 
 namespace ImpresosAlvarez
@@ -30,10 +31,31 @@ namespace ImpresosAlvarez
         public Usuarios CurrentUser;
         private TablerosAreas tablerosAreas;
         private DisenoOrdenesPendientes disenoPruebas;
+        private readonly DispatcherTimer vigencia=new DispatcherTimer{Interval=TimeSpan.FromSeconds(30)};
+        private bool comprobandoSesion;
 
         public MainWindow()
         {
             InitializeComponent();
+            vigencia.Tick+=async(s,e)=>await VerificarSesion();
+            Closed+=(s,e)=>vigencia.Stop();
+        }
+
+        private async Task VerificarSesion()
+        {
+            var sesion=CurrentUser;
+            if(sesion==null || comprobandoSesion || OwnedWindows.OfType<Login>().Any())return;
+            comprobandoSesion=true;
+            try
+            {
+                if(!await Task.Run(()=>AccesosAreaDesarrollo.Vigente(sesion)) && ReferenceEquals(sesion,CurrentUser))
+                    CambiarSesion(null);
+            }
+            catch(Exception ex) when(ex.GetBaseException() is System.Data.SqlClient.SqlException)
+            {
+                // Un corte de conexión no modifica la sesión. Se comprueba de nuevo en el siguiente ciclo.
+            }
+            finally{comprobandoSesion=false;}
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -71,6 +93,8 @@ namespace ImpresosAlvarez
             if (usuario != null) usuario.tipo = Login.TipoDeSesion(usuario.tipo);
             CurrentUser = usuario;
             SetMainWindow();
+            if(usuario==null)vigencia.Stop();
+            else vigencia.Start();
         }
 
         public void SetMainWindow()
@@ -174,9 +198,8 @@ namespace ImpresosAlvarez
                     break;
                 case ProduccionDesarrollo.Jefe:
                     btnRecepcion.Visibility = btnInventario.Visibility = btnContabilidad.Visibility = btnAdministracion.Visibility = Visibility.Hidden;
-                    btnDiseno.Visibility = btnImpresion.Visibility = btnTerminado.Visibility = Visibility.Visible;
-                    gRecepcion.Visibility = gInventario.Visibility = gImpresion.Visibility = gTerminado.Visibility = Visibility.Hidden;
-                    gDiseno.Visibility = Visibility.Visible;
+                    btnImpresion.Visibility = btnTerminado.Visibility = Visibility.Visible;
+                    gImpresion.Visibility = Visibility.Visible;
                     break;
                 case "TALLER":
                     btnRecepcion.Visibility = Visibility.Hidden;
@@ -426,7 +449,7 @@ namespace ImpresosAlvarez
 
         private void btnTablerosAreas_Click(object sender, RoutedEventArgs e)
         {
-            if (CurrentUser == null) return;
+            if (!AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
             if (tablerosAreas == null)
             {
                 tablerosAreas = new TablerosAreas { Owner = this };
@@ -501,14 +524,8 @@ namespace ImpresosAlvarez
         private void btnControlUsuarios_Click(object sender, RoutedEventArgs e)
         {
             if (CurrentUser?.tipo != "ADMIN") return;
-            if (AccesosAreaDesarrollo.Habilitado() && MessageBox.Show(this,
-                "¿Abrir los permisos de colaboradores? Elige No para abrir el control original de usuarios.",
-                "Administración de usuarios", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-            {
-                AccesosAreaDesarrollo.Administrar(this, CurrentUser);
-                return;
-            }
-            ControlUsuarios usuarios = new ControlUsuarios() { Owner = this };
+            if (!AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
+            ControlUsuarios usuarios = new ControlUsuarios(CurrentUser) { Owner = this };
             usuarios.ShowDialog();
         }
 

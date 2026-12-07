@@ -578,6 +578,7 @@ namespace ImpresosAlvarez
                         if (!AccesosAreaDesarrollo.Receptores().Any(p => p.Id == receptor.Id && p.Nombre == receptor.Nombre))
                             throw new InvalidOperationException("La persona seleccionada ya no tiene autorización.");
                         orden.quien_recibio = receptor.Nombre;
+                        db.Database.ExecuteSqlCommand("UPDATE dbo.Ordenes SET id_receptor_operativo=@p0 WHERE id_orden=@p1;",receptor.Id,id);
                     }
                     if (lona)
                     {
@@ -666,6 +667,15 @@ namespace ImpresosAlvarez
         private void btnCancelar_Click(object sender, RoutedEventArgs e)
         {
             this.Close();
+        }
+
+        private void ActualizarReceptores(object sender,EventArgs e)
+        {
+            int? elegido=(tbRecibe.SelectedItem as AccesosAreaDesarrollo.Persona)?.Id;
+            string anterior=tbRecibe.Text;
+            tbRecibe.ItemsSource=AccesosAreaDesarrollo.Receptores();
+            if(elegido.HasValue)tbRecibe.SelectedValue=elegido.Value;
+            if(!elegido.HasValue && ordenEnEdicion.HasValue)tbRecibe.Text=anterior;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)

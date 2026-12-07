@@ -12,7 +12,7 @@ namespace ImpresosAlvarez
 {
     public partial class TableroImpresion : Window
     {
-        private static readonly string[] Taller={"Esmeralda","Mele","Miriam","Alejandra","Héctor"};
+        private string[] personal=new string[0];
         private readonly DispatcherTimer consulta=new DispatcherTimer{Interval=TimeSpan.FromSeconds(20)};
         private readonly DispatcherTimer rotacion=new DispatcherTimer{Interval=TimeSpan.FromSeconds(12)};
         private List<Fila> datos=new List<Fila>();
@@ -54,7 +54,10 @@ namespace ImpresosAlvarez
             cargando=true;
             try
             {
-                datos=await Task.Run(()=>ProduccionDesarrollo.Consultar("IMPRESION"));
+                var lectura=await Task.Run(()=>new {Filas=ProduccionDesarrollo.Consultar("IMPRESION"),
+                    Personal=ProduccionDesarrollo.Personal("IMPRESION").Select(p=>p.Nombre).ToArray()});
+                datos=lectura.Filas;
+                personal=lectura.Personal;
                 if(cerrada)return;
                 Mostrar();
                 Conexion.Text="LocalDB · "+DateTime.Now.ToString("HH:mm:ss");
@@ -86,15 +89,16 @@ namespace ImpresosAlvarez
                 filtro=="Históricas"?alcance.Where(f=>f.Version==null):activas;
             var ordenadas=visibles.OrderBy(f=>SemaforoEntrega.Calcular(f.FechaEntrega,false).Orden)
                 .ThenByDescending(f=>f.Prioridad=="URGENTE").ThenBy(f=>f.FechaEntrega??DateTime.MaxValue).ThenBy(f=>f.Id).ToList();
-            var grupos=new[]{""}.Concat(Taller).Select(nombre=>ordenadas.Where(f=>nombre==""?
-                !Taller.Contains(f.Responsable):f.Responsable==nombre).ToList()).ToArray();
+            var responsables=personal.Concat(ordenadas.Select(f=>f.Responsable)).Where(n=>!string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var grupos=new[]{""}.Concat(responsables).Select(nombre=>ordenadas.Where(f=>f.Responsable==nombre).ToList()).ToArray();
             int capacidad=tv?Math.Max(1,(int)((ActualHeight-190)/184)):int.MaxValue;
             paginas=tv?Math.Max(1,(grupos.Max(g=>g.Count)+capacidad-1)/capacidad):1;
             pagina=Math.Min(pagina,paginas-1);
             var cols=new List<Columna>();
             for(int i=0;i<grupos.Length;i++)
             {
-                string nombre=i==0?(grupos[0].Any(f=>f.ResponsableId.HasValue)?"Sin asignar / otros":"Sin asignar"):Taller[i-1];
+                string nombre=i==0?(grupos[0].Any(f=>f.ResponsableId.HasValue)?"Sin asignar / otros":"Sin asignar"):responsables[i-1];
                 var terminadas=i==0?new List<Fila>():hoy.Where(f=>f.Responsable==nombre).ToList();
                 var tiempos=terminadas.Where(f=>f.Inicio.HasValue&&f.Fin>=f.Inicio)
                     .Select(f=>(f.Fin.Value-f.Inicio.Value).TotalMinutes).ToList();

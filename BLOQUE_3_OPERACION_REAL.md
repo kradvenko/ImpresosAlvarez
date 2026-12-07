@@ -1,0 +1,35 @@
+# Tercer bloque de operación real
+
+## Para Carlos
+
+1. Revisar la rama `correcciones/operacion-real-bloque-3`. Parte de `25e12ec` e incluye los dos bloques anteriores y la revisión de la compilación de Carlos.
+2. Respaldar la base y conservar la publicación anterior. En una copia verificada confirmar que el bloque 2 ya reconoce Mili y que Mele tiene una sola cuenta activa de Jefatura. Si faltan esos ajustes, aplicar los scripts 70 y 80 según la guía anterior. Si todavía queda pendiente el 90, usar el alta incluida en el 110. El tercer bloque usa claves departamentales.
+3. Ejecutar en orden `SQL/100_CatalogoPersonal.sql` y `SQL/110_PersonalInicial.sql` con el servidor, la base y la autorización verificados. El 100 agrega el catálogo, las membresías y las huellas por área. Añade identificadores opcionales de responsables a Diseño y Recepción. El 110 carga los nombres iniciales sobre las cuentas reales. Prioriza los registros originales de GEOVANNY y MYRIAM. La cuenta activa existente de Brandon se reutiliza. Si no existe, se crea su identidad de colaborador con acceso a Terminado por la clave del área. Los nombres y las claves históricas quedan en sus registros originales.
+4. Publicar con la configuración aprobada. Entrar inicialmente con el acceso vigente de Administración. Abrir **Administración → Usuarios → Contraseñas por área** y configurar las seis claves definitivas cuando Víctor las tenga disponibles por un canal privado. Configurar Administración al final y comprobar el acceso nuevo. Una vez configurada un área, su clave anterior deja de abrir sesión. Inventario y Contabilidad conservan sus accesos existentes hasta que se decida configurar sus claves compartidas.
+5. Comprobar la navegación de Víctor, los cuatro tableros, la cola de Diseño y Plotter, el selector Recibe y el alcance de Jefatura. Al iniciar con una clave compartida se selecciona a la persona que realizará el trabajo. La contraseña identifica el perfil y la selección identifica al colaborador.
+
+## Datos y reversión
+
+- Las contraseñas nuevas se guardan como huellas derivadas con PBKDF2 y sal aleatoria. El módulo permite establecer una contraseña nueva. Los resultados de prueba excluyen las claves. Las credenciales heredadas se conservan durante la transición y quedan fuera del acceso al perfil cuando este activa su clave departamental.
+- El catálogo reusa el identificador de `Usuarios`. Las cuentas históricas duplicadas de sistemas anteriores conservan sus filas y movimientos. Si el script 110 reporta una identidad ambigua, verificar su identificador en la restauración antes de completar la carga. El alta de una persona nueva usa el registro existente cuando Administración lo vincula desde la pantalla.
+- Inactivar o retirar a alguien conserva las órdenes que ya tiene asignadas. La pantalla informa si tiene trabajo activo antes de guardar. Administración puede corregir una asignación desde el módulo operativo. Los trabajos de Diseño con identidad corroborada siguen al colaborador cuando cambia su nombre. Las asignaciones textuales sin correspondencia inequívoca conservan su texto histórico.
+- Para revertir, recuperar la publicación anterior y su configuración. Conservar las tablas y columnas nuevas con los datos de colaboradores, accesos e historial generados. Antes de publicar la versión anterior, comprobar con qué cuentas se podrá entrar en esa versión y documentar cómo continuará el trabajo de los colaboradores incorporados después del cambio. El respaldo anterior solo se restaura en un destino aislado para conciliación cuando la base activa ya tiene operaciones posteriores.
+
+## Entorno de verificación
+
+La compilación y los ensayos se guardan en `D:\ImpresosAlvarez_Desarrollo\verificacion\Bloque3_Git_25e12ec`. La base de ensayo es `ImpresosBD_Integracion_Bloque3` y usa LocalDB. Los formularios fiscales y la configuración de producción están fuera del cambio.
+
+- Las migraciones 100 y 110 se ejecutaron dos veces en la copia aislada. La comprobación de integridad terminó correctamente.
+- Se verificaron las listas de Recepción, Diseño, Impresión, Mili y Terminado con los identificadores reales de la copia. Los botones de Usuarios permitieron dar de alta y renombrar a un colaborador. Una orden de Diseño mantuvo el mismo responsable por identificador y conservó el nombre previo en el movimiento de asignación.
+- Se verificaron la asignación a varias áreas, el retiro de un área, la advertencia consultable de trabajos activos y la desactivación y reactivación sin cambiar la orden.
+- Se cambiaron claves con los botones de Usuarios. El cambio invalidó la clave y la sesión anteriores. Los ocho perfiles de ensayo abrieron por separado los cuatro tableros, con control de visibilidad financiera. Se revisó el acceso de Jefatura a Impresión, Mili, Terminado e Inventario.
+- El alta, la edición y el PDF siguieron funcionando en ambos formatos de Recepción. El receptor se conservó vinculado al folio. Pasaron también las transferencias de Impresión a Mili, Terminado y Por entregar, y las dos salidas autorizadas de Mili con sus responsables y tiempos separados.
+- Las contraseñas definitivas y la integración de producción requieren autorización y configuración privada.
+
+## Archivos afectados
+
+- Identidades y acceso. `AccesosAreaDesarrollo.cs`, `CatalogoPersonal.cs`, `ControlUsuarios.xaml`, `ControlUsuarios.xaml.cs`, `Login.xaml`, `Login.xaml.cs`, `MainWindow.xaml.cs` e `ImpresosAlvarez.csproj`.
+- Formatos y seguimiento. `NuevaOrden.xaml`, `NuevaOrden.xaml.cs` y `SeguimientoOrdenes.xaml.cs`.
+- Diseño y Plotter. `DisenoOrdenesPendientes.xaml`, `DisenoOrdenesPendientes.xaml.cs`, `FlujoDisenoPruebas.cs` y `ProductividadDiseno.cs`.
+- Taller, Mili, Terminado y tableros. `TrabajosImpresion.xaml.cs`, `ProduccionDesarrollo.cs`, `OperacionProduccion.xaml.cs`, `InfoTallerTerminado.xaml.cs`, `TableroImpresion.xaml.cs` y `TableroSupervision.cs`.
+- Migraciones y entrega. `SQL/100_CatalogoPersonal.sql`, `SQL/110_PersonalInicial.sql` y esta guía.

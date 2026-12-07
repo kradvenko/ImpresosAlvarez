@@ -13,7 +13,6 @@ namespace ImpresosAlvarez
         internal const string Recepcion = "Recepción de prueba";
         internal const string Encargado = "Encargado de prueba";
         internal const string ClienteFicticio = "CLIENTE FICTICIO · PRUEBAS IA";
-        internal static readonly string[] Disenadores = { "Jorge", "Mireya", "Giovanni" };
         internal static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-MX");
 
         private static SqlConnection Conexion()=>EntornoAprobado.Conexion();
@@ -41,10 +40,12 @@ IF @resultado < 0 THROW 50003,N'No fue posible reservar el folio. Intente de nue
             db.Bitacora.Add(bitacora);
             db.SaveChanges();
             db.Database.ExecuteSqlCommand(@"
+UPDATE dbo.Ordenes SET id_receptor_operativo=@receptor WHERE id_orden=@id;
 INSERT dbo.FlujoDisenoPruebas(id_orden,id_bitacora,area,estado,contacto_correo) VALUES(@id,@bitacora,@area,N'Recepción',@correo);
 INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,id_usuario) VALUES(@id,SYSUTCDATETIME(),@actor,N'Alta',@usuario);",
                 new SqlParameter("@id", orden.id_orden),
                 new SqlParameter("@bitacora", bitacora.id_bitacora),
+                new SqlParameter("@receptor",SqlDbType.Int){Value=(object)receptor??DBNull.Value},
                 new SqlParameter("@area", orden.tipo_orden == "LONA/VINIL" ? "Plotter" : "Diseño"),
                 new SqlParameter("@actor", EntornoAprobado.Desarrollo?Recepcion:recibidoPor),
                 new SqlParameter("@usuario", SqlDbType.Int) { Value = (object)usuario ?? DBNull.Value },
@@ -130,15 +131,16 @@ WHERE ingresada_utc >= @inicio AND ingresada_utc < @fin;", c))
         {
             const string sql = @"
 SELECT o.id_orden,o.numero,o.tipo_orden,o.nombre_trabajo,o.especificaciones,c.nombre,o.prioridad,
-       f.estado,f.area,f.responsable,f.version_fila,f.terminada_utc,
+       f.estado,f.area,COALESCE(personal.nombre COLLATE DATABASE_DEFAULT,f.responsable),f.version_fila,f.terminada_utc,
        COALESCE(propia.fecha_entrega, historica.fecha_entrega), ultima.nombre, f.ingresada_utc, o.inicio_diseno, f.iniciada_utc, o.estado, o.tipo_diseno,
-       CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit), asignacion.momento_utc
+       CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit), asignacion.momento_utc,f.id_responsable_operativo
 FROM dbo.Ordenes o
 LEFT JOIN dbo.FlujoDisenoPruebas f ON f.id_orden=o.id_orden
+LEFT JOIN dbo.ColaboradorOperativo personal ON personal.id_usuario=f.id_responsable_operativo
 LEFT JOIN dbo.Clientes c ON c.id_cliente=o.id_cliente
 LEFT JOIN dbo.Bitacora propia ON propia.id_bitacora=f.id_bitacora
 OUTER APPLY (SELECT TOP(1) m.momento_utc FROM dbo.MovimientosDisenoPruebas m
- WHERE m.id_orden=o.id_orden AND m.nuevo=f.responsable AND m.accion IN(N'Asignar',N'Reasignar',N'Tomar')
+ WHERE m.id_orden=o.id_orden AND (m.id_responsable_operativo=f.id_responsable_operativo OR (m.id_responsable_operativo IS NULL AND m.nuevo=f.responsable)) AND m.accion IN(N'Asignar',N'Reasignar',N'Tomar')
  ORDER BY m.id_movimiento DESC) asignacion
 OUTER APPLY (SELECT TOP(1) b.fecha_entrega FROM dbo.Bitacora b
              WHERE f.id_orden IS NULL AND b.id_orden=o.id_orden
@@ -173,7 +175,7 @@ WHERE (@id IS NULL OR o.id_orden=@id) AND ((@recepcion=1 AND f.estado=N'Recepci�
                             Cliente = Texto(r,5), Prioridad = Texto(r,6),
                             Estado = operativa ? r.GetString(7) : "Histórica",
                             Area = operativa ? r.GetString(8) : (modalidad.Trim() == "LONA/VINIL" ? "Plotter" : "Diseño"),
-                            Responsable = Texto(r,9), Version = operativa ? (byte[])r[10] : null,
+                            Responsable = Texto(r,9), ResponsableId=r.IsDBNull(21)?(int?)null:r.GetInt32(21), Version = operativa ? (byte[])r[10] : null,
                             DiaFin = r.IsDBNull(11) ? (DateTime?)null : Local(r.GetDateTime(11)).Date,
                             Entrega = LeerFecha(Texto(r,12)), Participante = Texto(r,13),
                             Ingreso = r.IsDBNull(14) ? LeerFecha(Texto(r,15)) : Local(r.GetDateTime(14)).Date,
@@ -226,53 +228,31 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
             return movimientos;
         }
 
-        internal static string[] DisenadoresAsignables()
-        {
-            if (!EntornoAprobado.Desarrollo)
-            {
-                var personal=AccesosAreaDesarrollo.Personal("DISENO");
-                return personal.GroupBy(p=>p.Nombre,StringComparer.OrdinalIgnoreCase)
-                    .Where(g=>g.Count()==1&&g.Key!=Encargado&&g.Key!=ProduccionDesarrollo.Mele&&g.Key!=Recepcion)
-                    .Select(g=>g.Key).ToArray();
-            }
-            if (!AccesosAreaDesarrollo.Habilitado()) return Disenadores;
-            var activos = AccesosAreaDesarrollo.Personal("DISENO").Select(p => p.Nombre).ToList();
-            return Disenadores.Where(activos.Contains).Concat(activos.Where(n => !Disenadores.Contains(n))).ToArray();
-        }
+        internal static string[] DisenadoresAsignables() =>
+            AccesosAreaDesarrollo.Personal("DISENO").Select(p=>p.Nombre).ToArray();
 
-        internal static bool Cambiar(OrdenTablero orden, string actor, string accion, string nuevo, string motivo, int? usuario)
+        internal static bool Cambiar(OrdenTablero orden,Usuarios usuario,string accion,string nuevo,string motivo)
         {
-            bool incorporar = orden?.Operativa == false && orden.Departamento == "DISEÑO" && accion == "Asignar";
-            if (orden == null || (!orden.Operativa && !incorporar))
+            bool incorporar=orden?.Operativa==false && orden.Departamento=="DISEÑO" && accion=="Asignar";
+            if(orden==null || (!orden.Operativa && !incorporar))
                 throw new InvalidOperationException("Selecciona una orden habilitada en el flujo operativo.");
-            string registroActor=actor;
-            if(!EntornoAprobado.Desarrollo)
-            {
-                using(var db=new ImpresosBDEntities())
-                {
-                    var original=db.Usuarios.AsNoTracking().SingleOrDefault(u=>u.id_usuario==usuario&&u.estado=="ACTIVO");
-                    if(original==null || (accion=="Enviar"
-                        ? original.tipo!="RECEPCION"&&Login.TipoDeSesion(original.tipo)!="ADMIN"
-                        : !string.Equals(Login.ActorDeDiseno(original),actor,StringComparison.Ordinal)))
-                        throw new InvalidOperationException("El usuario no está autorizado para esta operación.");
-                    registroActor=original.nombre;
-                }
-            }
-            var disenadores = accion == "Enviar" ? Disenadores : DisenadoresAsignables();
-            bool esDisenador = Array.IndexOf(disenadores, actor) >= 0;
-            bool encargado = actor == Encargado || actor == ProduccionDesarrollo.Mele;
-            bool asigna = accion == "Asignar" || accion == "Reasignar";
-            bool requiereMotivo = accion == "Reasignar" || accion == "Desasignar" || accion == "Corregir";
-            motivo = (motivo ?? "").Trim();
-            if ((requiereMotivo && motivo.Length == 0) || motivo.Length > 200)
+            if(!AccesosAreaDesarrollo.Vigente(usuario))
+                throw new InvalidOperationException("La sesión ya no está autorizada.");
+
+            var personal=AccesosAreaDesarrollo.Personal("DISENO");
+            var disenador=usuario.tipo=="DISEÑO"?personal.SingleOrDefault(p=>p.Id==usuario.id_usuario):null;
+            bool encargado=usuario.tipo=="ADMIN";
+            bool asigna=accion=="Asignar" || accion=="Reasignar";
+            var candidato=asigna?personal.SingleOrDefault(p=>p.Nombre==nuevo):accion=="Tomar"?disenador:null;
+            string actor=disenador?.Nombre??usuario.nombre;
+            bool requiereMotivo=accion=="Reasignar" || accion=="Desasignar" || accion=="Corregir";
+            motivo=(motivo??"").Trim();
+            if((requiereMotivo && motivo.Length==0) || motivo.Length>200)
                 throw new InvalidOperationException("Indica un motivo de hasta 200 caracteres.");
-            if ((accion == "Enviar" && actor != Recepcion) ||
-                ((accion == "Reasignar" && !encargado) ||
-                 (accion == "Asignar" && !encargado && !(esDisenador && nuevo == actor)) ||
-                 (asigna && Array.IndexOf(disenadores,nuevo) < 0)) ||
-                ((accion == "Desasignar" || accion == "Corregir") && !encargado) ||
-                ((accion == "Tomar" || accion == "Iniciar" || accion == "Terminar" || accion == "Esperar autorización" || accion == "Reanudar diseño") && !esDisenador && !(actor == ProduccionDesarrollo.Mele && accion != "Tomar")))
-                throw new InvalidOperationException("El perfil de pruebas no tiene permiso para esta operación.");
+            if(accion=="Enviar" ? usuario.tipo!="RECEPCION" && !encargado :
+                asigna ? candidato==null || (!encargado && (accion!="Asignar" || candidato.Id!=disenador?.Id)) :
+                requiereMotivo ? !encargado : disenador==null)
+                throw new InvalidOperationException("El perfil no tiene permiso para esta operación.");
 
             string condicion;
             string cambio;
@@ -284,15 +264,15 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
                     break;
                 case "Asignar":
                     condicion = "estado=N'Pendiente' AND responsable IS NULL";
-                    cambio = "estado=CASE WHEN iniciada_utc IS NULL THEN N'Asignada' ELSE N'En proceso' END, responsable=@nuevo";
+                    cambio = "estado=CASE WHEN iniciada_utc IS NULL THEN N'Asignada' ELSE N'En proceso' END, responsable=@nuevo,id_responsable_operativo=@nuevoId";
                     break;
                 case "Reasignar":
-                    condicion = "estado IN(N'Asignada',N'En proceso') AND responsable<>@nuevo";
-                    cambio = "responsable=@nuevo";
+                    condicion = "estado IN(N'Asignada',N'En proceso') AND (id_responsable_operativo<>@nuevoId OR (id_responsable_operativo IS NULL AND responsable<>@nuevo))";
+                    cambio = "responsable=@nuevo,id_responsable_operativo=@nuevoId";
                     break;
                 case "Desasignar":
                     condicion = "estado IN(N'Asignada',N'En proceso') AND responsable IS NOT NULL";
-                    cambio = "estado=N'Pendiente', responsable=NULL";
+                    cambio = "estado=N'Pendiente', responsable=NULL,id_responsable_operativo=NULL";
                     break;
                 case "Corregir":
                     condicion = "estado IN(N'Pendiente',N'Asignada',N'En proceso')";
@@ -300,21 +280,21 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
                     break;
                 case "Tomar":
                     condicion = "estado=N'Pendiente' AND responsable IS NULL";
-                    cambio = "estado=CASE WHEN iniciada_utc IS NULL THEN N'Asignada' ELSE N'En proceso' END, responsable=@actor";
+                    cambio = "estado=CASE WHEN iniciada_utc IS NULL THEN N'Asignada' ELSE N'En proceso' END, responsable=@actor,id_responsable_operativo=@usuario";
                     break;
                 case "Iniciar":
-                    condicion = "estado=N'Asignada' AND responsable=@actor";
+                    condicion = "estado=N'Asignada' AND (id_responsable_operativo=@usuario OR (id_responsable_operativo IS NULL AND responsable=@actor))";
                     cambio = "estado=N'En proceso', iniciada_utc=SYSUTCDATETIME()";
                     break;
                 case "Esperar autorización":
                 case "Reanudar diseño":
-                    condicion = "estado=N'En proceso' AND responsable=@actor AND " +
+                    condicion = "estado=N'En proceso' AND (id_responsable_operativo=@usuario OR (id_responsable_operativo IS NULL AND responsable=@actor)) AND " +
                         (accion == "Esperar autorización" ? "NOT " : "") +
                         "EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas x WHERE x.id_orden=@id AND x.fin_utc IS NULL)";
                     cambio = "estado=estado";
                     break;
                 case "Terminar":
-                    condicion = "estado=N'En proceso' AND responsable=@actor AND NOT EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas x WHERE x.id_orden=@id AND x.fin_utc IS NULL)";
+                    condicion = "estado=N'En proceso' AND (id_responsable_operativo=@usuario OR (id_responsable_operativo IS NULL AND responsable=@actor)) AND NOT EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas x WHERE x.id_orden=@id AND x.fin_utc IS NULL)";
                     cambio = "estado=N'Terminada', terminada_utc=SYSUTCDATETIME()";
                     break;
                 default: throw new ArgumentException("Acción desconocida.");
@@ -328,15 +308,16 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
                 {
                     cmd.Transaction = tx;
                     cmd.Parameters.AddWithValue("@id", orden.Id);
-                    if (incorporar && !usuario.HasValue) throw new InvalidOperationException("Identidad requerida para incorporar el folio.");
-                    var version = incorporar ? IncorporarAlAsignar(c, tx, orden.Id, "DISEÑO", usuario.Value) : orden.Version;
+
+                    var version = incorporar ? IncorporarAlAsignar(c, tx, orden.Id, "DISEÑO", usuario.id_usuario) : orden.Version;
                     cmd.Parameters.Add("@version", SqlDbType.Binary, 8).Value = version;
                     cmd.Parameters.AddWithValue("@actor", actor);
-                    cmd.Parameters.Add("@registroActor",SqlDbType.NVarChar,80).Value=registroActor;
+                    cmd.Parameters.Add("@nuevoId",SqlDbType.Int).Value=(object)candidato?.Id??DBNull.Value;
+                    cmd.Parameters.Add("@registroActor",SqlDbType.NVarChar,80).Value=actor;
                     cmd.Parameters.AddWithValue("@departamento", accion == "Enviar" ? "RECEPCION" : "DISEÑO");
                     cmd.Parameters.AddWithValue("@accion", accion);
                     cmd.Parameters.Add("@motivo", SqlDbType.NVarChar, 200).Value = motivo.Length == 0 ? (object)DBNull.Value : motivo;
-                    cmd.Parameters.Add("@usuario", SqlDbType.Int).Value = (object)usuario ?? DBNull.Value;
+                    cmd.Parameters.Add("@usuario", SqlDbType.Int).Value = usuario.id_usuario;
                     cmd.Parameters.Add("@nuevo", SqlDbType.NVarChar, 80).Value = (object)nuevo ?? DBNull.Value;
                     cmd.Parameters.AddWithValue("@fecha", DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
 
@@ -351,22 +332,24 @@ JOIN dbo.Bitacora b WITH(HOLDLOCK) ON b.id_bitacora=f.id_bitacora WHERE f.id_ord
 
                     // Both SQL fragments come exclusively from the command cases above.
                     cmd.CommandText = @"
-DECLARE @cambiadas TABLE(id_orden int, anterior nvarchar(80), nuevo nvarchar(80));
+DECLARE @cambiadas TABLE(id_orden int, anterior nvarchar(80), nuevo nvarchar(80), responsable int);
 UPDATE dbo.FlujoDisenoPruebas SET " + cambio + @"
-OUTPUT inserted.id_orden,deleted.responsable,inserted.responsable INTO @cambiadas
+OUTPUT inserted.id_orden,deleted.responsable,inserted.responsable,inserted.id_responsable_operativo INTO @cambiadas
 WHERE id_orden=@id AND version_fila=@version AND " + condicion + @"
-AND EXISTS (SELECT 1 FROM dbo.Ordenes WITH (UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND estado=@departamento);
+AND EXISTS (SELECT 1 FROM dbo.Ordenes WITH (UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND estado=@departamento)
+AND (@nuevoId IS NULL OR EXISTS(SELECT 1 FROM dbo.ColaboradorDepartamento d WITH(HOLDLOCK)
+ JOIN dbo.Usuarios u WITH(HOLDLOCK) ON u.id_usuario=d.id_usuario WHERE d.area=N'DISENO' AND d.id_usuario=@nuevoId AND u.estado=N'ACTIVO'));
 IF @accion=N'Esperar autorización' AND EXISTS(SELECT 1 FROM @cambiadas)
  INSERT dbo.EsperaAutorizacionDisenoPruebas(id_orden,inicio_utc,id_inicia)
  VALUES(@id,SYSUTCDATETIME(),@usuario);
 IF @accion=N'Reanudar diseño' AND EXISTS(SELECT 1 FROM @cambiadas)
  UPDATE dbo.EsperaAutorizacionDisenoPruebas SET fin_utc=SYSUTCDATETIME(),id_reanuda=@usuario WHERE id_orden=@id AND fin_utc IS NULL;
-INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,anterior,nuevo,motivo,id_usuario,tipo_diseno,entrega_cierre)
+INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,anterior,nuevo,motivo,id_usuario,tipo_diseno,entrega_cierre,id_responsable_operativo)
 SELECT c.id_orden,SYSUTCDATETIME(),@registroActor,@accion,
    CASE WHEN @accion IN(N'Asignar',N'Reasignar',N'Desasignar',N'Tomar') THEN anterior END,
    CASE WHEN @accion IN(N'Asignar',N'Reasignar',N'Desasignar',N'Tomar') THEN nuevo END,
       @motivo,@usuario,o.tipo_diseno,
-   @entregaCierre
+   @entregaCierre,c.responsable
 FROM @cambiadas c JOIN dbo.Ordenes o ON o.id_orden=c.id_orden;
 IF @accion=N'Enviar' AND EXISTS(SELECT 1 FROM @cambiadas)
     UPDATE dbo.Ordenes SET estado=N'DISEÑO',inicio_diseno=@fecha WHERE id_orden=@id;
@@ -565,15 +548,15 @@ JOIN dbo.Bitacora b ON b.id_bitacora=f.id_bitacora WHERE f.id_orden=@id;";
                         ? DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss",CultureInfo.InvariantCulture)
                         : DateTime.Today.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
                     cmd.CommandText = @"
-DECLARE @integrado bit=0,@estadoDiseno nvarchar(12),@dueno nvarchar(80),@aprobar bit=0;
+DECLARE @integrado bit=0,@estadoDiseno nvarchar(12),@dueno nvarchar(80),@duenoId int,@aprobar bit=0;
 DECLARE @ahora datetime2(0)=SYSUTCDATETIME();
-SELECT @integrado=1,@estadoDiseno=estado,@dueno=responsable
+SELECT @integrado=1,@estadoDiseno=estado,@dueno=responsable,@duenoId=id_responsable_operativo
 FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id;
 IF @redirigirOriginal=1 AND @integrado=1 BEGIN SELECT 0; RETURN; END;
 IF @origen=N'DISEÑO'
 BEGIN
  IF @integrado=1 AND (ISNULL(@estadoDiseno,N'') NOT IN(N'Asignada',N'En proceso',N'Terminada')
-  OR @dueno IS NULL OR (@responsable IS NOT NULL AND @dueno<>@responsable))
+  OR @dueno IS NULL OR (@responsable IS NOT NULL AND ((@duenoId IS NOT NULL AND @duenoId<>@usuario) OR (@duenoId IS NULL AND @dueno<>@responsable))))
  BEGIN SELECT 0; RETURN; END;
  IF @integrado=0 AND @recepcion=0 AND NOT EXISTS(
   SELECT 1 FROM (SELECT TOP(1) d.id_usuario,d.fecha_inicio,d.fecha_fin FROM dbo.Disenos d WITH(UPDLOCK,HOLDLOCK)
@@ -629,8 +612,8 @@ BEGIN
  IF @estadoDiseno<>N'Terminada'
  BEGIN
   UPDATE dbo.FlujoDisenoPruebas SET estado=N'Terminada',terminada_utc=@ahora WHERE id_orden=@id;
-  INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,nuevo,id_usuario,tipo_diseno,entrega_cierre)
-  SELECT @id,@ahora,@nombreActor,N'Cerrar al enviar',@dueno,@usuario,tipo_diseno,@entregaCierre
+  INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,nuevo,id_usuario,tipo_diseno,entrega_cierre,id_responsable_operativo)
+  SELECT @id,@ahora,@nombreActor,N'Cerrar al enviar',@dueno,@usuario,tipo_diseno,@entregaCierre,@duenoId
   FROM dbo.Ordenes WHERE id_orden=@id;
  END;
 END;
@@ -690,6 +673,7 @@ SELECT 1;";
         {
             internal int Id;
             internal string Numero, Modalidad, Trabajo, Descripcion, Cliente, Prioridad, Estado, Area, Responsable, Participante, Departamento, TipoDiseno;
+            internal int? ResponsableId;
             internal bool EsperaAutorizacion;
             internal byte[] Version;
             internal DateTime? Entrega, DiaFin, Ingreso, Inicio, Fin, Asignada;
