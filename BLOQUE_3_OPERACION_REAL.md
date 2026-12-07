@@ -25,6 +25,7 @@ La compilación y los ensayos se guardan en `D:\ImpresosAlvarez_Desarrollo\verif
 - Se cambiaron claves con los botones de Usuarios. El cambio invalidó la clave y la sesión anteriores. Los ocho perfiles de ensayo abrieron por separado los cuatro tableros, con control de visibilidad financiera. Se revisó el acceso de Jefatura a Impresión, Mili, Terminado e Inventario.
 - El alta, la edición y el PDF siguieron funcionando en ambos formatos de Recepción. El receptor se conservó vinculado al folio. Pasaron también las transferencias de Impresión a Mili, Terminado y Por entregar, y las dos salidas autorizadas de Mili con sus responsables y tiempos separados.
 - Las contraseñas definitivas y la integración de producción requieren autorización y configuración privada.
+- El formulario admite claves no vacías de hasta 120 caracteres y conserva los ceros al inicio. Ante un objeto faltante o falta de permiso SQL, el inicio de sesión indica qué revisar. Si ya se configuró la clave de Administración, entrar con el perfil Administración. Durante la transición usar Acceso existente y la clave anterior.
 
 ## Archivos afectados
 
