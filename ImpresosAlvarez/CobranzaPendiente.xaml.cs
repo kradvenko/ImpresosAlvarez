@@ -21,7 +21,7 @@ namespace ImpresosAlvarez
             this.simulacion = simulacion;
             InitializeComponent();
             Encabezado.Text = simulacion?"Facturación digital · SIMULACIÓN LOCAL":control ? "Control de facturas" : facturas ? "Facturas sin pagar" : "Notas sin pagar";
-            Title = Encabezado.Text + " · ENTORNO DE PRUEBAS";
+            Title = Encabezado.Text + EntornoAprobado.EtiquetaPruebas;
             Metodos.Visibility = ColumnaMetodo.Visibility = facturas ? Visibility.Visible : Visibility.Collapsed;
             if (!facturas) ColumnaPagos.Header = "Abonos";
             if(simulacion)Documentos.MouseDoubleClick+=Simular;
@@ -41,7 +41,7 @@ namespace ImpresosAlvarez
             catch (Exception ex)
             {
                 Aviso.ToolTip=ex.GetBaseException().Message;
-                Aviso.Text = "No se pudo consultar la base de desarrollo. Usa Actualizar para volver a intentar.";
+                Aviso.Text = "No se pudo consultar la base de datos. Usa Actualizar para volver a intentar.";
             }
             finally { cargando = false; }
         }

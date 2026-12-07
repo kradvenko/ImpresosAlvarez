@@ -8,7 +8,7 @@
         <Border DockPanel.Dock="Top" Padding="12,7" Background="#11284D">
             <DockPanel>
                 <TextBlock x:Name="Conexion" DockPanel.Dock="Right" Foreground="#A8E2CB" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                <TextBlock Text="Impresos Álvarez · Impresión · ENTORNO DE PRUEBAS" Foreground="White" FontSize="21" FontWeight="Bold"/>
+                <TextBlock x:Name="TituloImpresion" Text="Impresos Álvarez · Impresión" Foreground="White" FontSize="21" FontWeight="Bold"/>
             </DockPanel>
         </Border>
         <DockPanel x:Name="Herramientas" DockPanel.Dock="Top" Margin="10,6">

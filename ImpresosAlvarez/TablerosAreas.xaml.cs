@@ -11,6 +11,7 @@ namespace ImpresosAlvarez
         public TablerosAreas()
         {
             InitializeComponent();
+            Title = "Impresos Álvarez · Tableros de Áreas" + EntornoAprobado.EtiquetaPruebas;
             Window padre=null;
             WindowState previo=WindowState.Normal;
             Activated+=(s,e)=>
@@ -30,31 +31,19 @@ namespace ImpresosAlvarez
                     padre.Activate();
                 }));
             };
-            Loaded += (s,e) =>
-            {
-                foreach (var opcion in new[] { Recepcion, Diseno, Impresion, Terminado })
-                {
-                    string area = opcion == Diseno ? "DISEÑO" : opcion == Recepcion ? "RECEPCION" : opcion.Tag as string;
-                    opcion.Visibility = Permite(area) ? Visibility.Visible : Visibility.Collapsed;
-                }
-            };
+
         }
 
-        private bool Permite(string area)
-        {
-            var usuario = (Owner as MainWindow)?.CurrentUser;
-            return usuario?.tipo == "ADMIN" ||
-                (area == "DISEÑO" && Login.ActorDeDiseno(usuario) != null) ||
-                (area == "RECEPCION" && usuario?.tipo == "RECEPCION") ||
-                ((area == "IMPRESION" || area == "TERMINADO") && ProduccionDesarrollo.PuedeOperar(usuario, area));
-        }
+
 
         private void Abrir(string area)
         {
-            if(!Permite(area))return;
+            var usuario = (Owner as MainWindow)?.CurrentUser;
+            if (usuario == null) return;
             if(!abiertas.TryGetValue(area,out var tablero))
             {
-                tablero=new TableroSupervision(area){Owner=this};
+                bool verFinanzas = usuario.tipo == "ADMIN" || usuario.tipo == "RECEPCION";
+                tablero=new TableroSupervision(area, verFinanzas){Owner=this};
                 abiertas.Add(area,tablero);
                 tablero.Closed+=(s,e)=>abiertas.Remove(area);
                 tablero.Show();

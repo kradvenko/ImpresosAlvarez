@@ -29,7 +29,7 @@ namespace ImpresosAlvarez
             this.consulta = consulta;
             InitializeComponent();
             string nombre = area == "IMPRESION" ? "Impresión" : "Terminado";
-            Title = Titulo.Text = nombre + (consulta ? " · Supervisión" : " · " + usuario.nombre) + " · ENTORNO DE PRUEBAS";
+            Title = Titulo.Text = nombre + (consulta ? " · Supervisión" : " · " + usuario.nombre) + EntornoAprobado.EtiquetaPruebas;
             Responsable.IsEnabled = !consulta && (ProduccionDesarrollo.EsJefe(usuario) || usuario.tipo == "ADMIN");
             foreach (Button b in Acciones.Children.OfType<Button>())
                 if (b.Tag is string tag && new[] {"Asignar","Desasignar","Reasignar","Corregir"}.Contains(tag))
@@ -45,7 +45,7 @@ namespace ImpresosAlvarez
                     var nuevo = AccesosAreaDesarrollo.Solicitar(this, area);
                     if (nuevo == null) return;
                     this.usuario = nuevo;
-                    Title = Titulo.Text = nombre + " · " + nuevo.nombre + " · ENTORNO DE PRUEBAS";
+                    Title = Titulo.Text = nombre + " · " + nuevo.nombre + EntornoAprobado.EtiquetaPruebas;
                     Responsable.SelectedValue = nuevo.id_usuario;
                     Aviso.Text="Colaborador activo: "+nuevo.nombre;
                 };

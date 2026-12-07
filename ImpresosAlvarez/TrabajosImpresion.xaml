@@ -46,6 +46,7 @@
             <Button x:Name="btnReasignar" Content="Reasignar" Tag="Reasignar" Click="Asignacion_Click" Padding="8,3"/>
             <TextBox x:Name="Motivo" Width="165" MaxLength="200" Margin="6,0" ToolTip="Motivo de la desasignación o reasignación"/>
             <TextBox x:Name="Maquina" Width="140" MaxLength="50" ToolTip="Máquina opcional para iniciar el trabajo"/>
+            <ComboBox x:Name="ProcesoMili" Visibility="Collapsed" MinWidth="150" Margin="6,0" ToolTip="Selecciona el proceso antes de iniciar Mili"/>
             <TextBlock Text="Motivo / Máquina" VerticalAlignment="Center" Margin="5,0"/>
         </WrapPanel>
 
@@ -60,6 +61,7 @@
                 <DataGridTextColumn Header="Notas" Binding="{Binding Path=notas}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Responsable" Binding="{Binding Responsable}" Width="*"/>
                 <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="*"/>
+                <DataGridTextColumn x:Name="ColumnaProcesoMili" Header="Proceso de Mili" Binding="{Binding TipoProceso}" Width="1.3*" Visibility="Collapsed"/>
                 <DataGridTextColumn Header="Fecha Inicio" Binding="{Binding Path=fecha_inicio}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Hora Inicio" Binding="{Binding Path=hora_inicio}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Fecha Fin" Binding="{Binding Path=fecha_fin}" Width="*"></DataGridTextColumn>

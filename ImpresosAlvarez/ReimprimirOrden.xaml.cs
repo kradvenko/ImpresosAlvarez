@@ -93,7 +93,7 @@ namespace ImpresosAlvarez
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(ex.GetBaseException().Message, "ENTORNO DE PRUEBAS");
+                    MessageBox.Show(ex.GetBaseException().Message, "Reimprimir orden"+EntornoAprobado.EtiquetaPruebas);
                     return;
                 }
             }

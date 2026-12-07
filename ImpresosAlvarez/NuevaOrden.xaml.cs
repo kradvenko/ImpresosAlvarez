@@ -39,9 +39,18 @@ namespace ImpresosAlvarez
 
         public String RutaOrden;
         internal Usuarios UsuarioRecepcion { get; set; }
+        private readonly int? ordenEnEdicion;
         public NuevaOrden()
         {
             InitializeComponent();
+            Title = "Recepción · Nueva orden" + EntornoAprobado.EtiquetaPruebas;
+        }
+
+        internal NuevaOrden(int idOrden, Usuarios usuario) : this()
+        {
+            ordenEnEdicion = idOrden;
+            UsuarioRecepcion = usuario;
+            Title = "Recepción · Editar orden" + EntornoAprobado.EtiquetaPruebas;
         }
 
         private void btnOrdenesAnteriores_Click(object sender, RoutedEventArgs e)
@@ -90,6 +99,7 @@ namespace ImpresosAlvarez
             if(!EntornoAprobado.Desarrollo && (UsuarioRecepcion==null||
                 (UsuarioRecepcion.tipo!="RECEPCION"&&UsuarioRecepcion.tipo!="ADMIN")||
                 !AccesosAreaDesarrollo.Vigente(UsuarioRecepcion)))return null;
+            if (ordenEnEdicion.HasValue) return GuardarEdicion(ordenEnEdicion.Value, confirmar);
             if (ClienteElegido == null ||
                 !dtpFecha.SelectedDate.HasValue || !dtpEntregaPrueba.SelectedDate.HasValue)
             {
@@ -97,13 +107,14 @@ namespace ImpresosAlvarez
                 return null;
             }
 
-            string recibe = tbRecibe.Text.Trim();
-            if (recibe.Length == 0 || recibe.Length > 50)
+            var receptor = tbRecibe.SelectedItem as AccesosAreaDesarrollo.Persona;
+            if (receptor == null || !AccesosAreaDesarrollo.Receptores().Any(p => p.Id == receptor.Id && p.Nombre == receptor.Nombre))
             {
-                MessageBox.Show("Indica quién recibió el pedido (hasta 50 caracteres).", "ENTORNO DE PRUEBAS");
+                MessageBox.Show("Selecciona al colaborador que recibió el pedido.", "Nueva orden");
                 tbRecibe.Focus();
                 return null;
             }
+            string recibe = receptor.Nombre;
 
             string TipoOrden = cbTipoOrden.Text;
             if (TipoOrden != "NORMAL" && TipoOrden != "LONA/VINIL") return null;
@@ -427,7 +438,7 @@ namespace ImpresosAlvarez
 
                         dbContext.SaveChanges();
                         ClasificacionDiseno.GuardarAlta(dbContext, nuevaOrden.id_orden, tipoDiseno);
-                        FlujoDisenoPruebas.RegistrarAlta(dbContext, nuevaOrden, dtpEntregaPrueba.SelectedDate.Value, UsuarioRecepcion?.id_usuario, recibe, ClienteElegido.nombre, TipoOrden == "LONA/VINIL" ? tbCorreoLona.Text.Trim() : null);
+                        FlujoDisenoPruebas.RegistrarAlta(dbContext, nuevaOrden, dtpEntregaPrueba.SelectedDate.Value, UsuarioRecepcion?.id_usuario, recibe, ClienteElegido.nombre, TipoOrden == "LONA/VINIL" ? tbCorreoLona.Text.Trim() : null, receptor.Id);
                         transaction.Commit();
                         idGuardado = nuevaOrden.id_orden;
                         folioGuardado = numero;
@@ -435,7 +446,7 @@ namespace ImpresosAlvarez
                     catch (Exception exc)
                     {
                         if (!confirmar) throw;
-                        MessageBox.Show(exc.GetBaseException().Message, "ENTORNO DE PRUEBAS");
+                        MessageBox.Show(exc.GetBaseException().Message, "Nueva Orden"+EntornoAprobado.EtiquetaPruebas);
                         return null;
                     }
                 }
@@ -450,9 +461,204 @@ namespace ImpresosAlvarez
                 if (!confirmar) throw;
                 MessageBox.Show("La orden " + folioGuardado +
                     " ya quedó guardada. Utiliza Reimprimir orden para recuperar el PDF. " + ex.GetBaseException().Message,
-                    "ENTORNO DE PRUEBAS");
+                    "Nueva Orden"+EntornoAprobado.EtiquetaPruebas);
             }
             return idGuardado;
+        }
+
+        private void CargarEdicion(ImpresosBDEntities db, int id)
+        {
+            var orden = db.Ordenes.AsNoTracking().Single(o => o.id_orden == id);
+            ClienteElegido = _clientes.SingleOrDefault(c => c.id_cliente == orden.id_cliente);
+            tbClientes.SelectedItem = ClienteElegido;
+            tbClientes.IsEnabled = cbTipoOrden.IsEnabled = cbTipoDiseno.IsEnabled = false;
+            dtpFecha.IsEnabled = dtpEntregaPrueba.IsEnabled = tbOrdenAnterior.IsEnabled = btnOrdenesAnteriores.IsEnabled = false;
+            lblFolioOrden.Content = orden.numero;
+            cbTipoOrden.SelectedIndex = FlujoDisenoPruebas.EsLona(orden) ? 1 : 0;
+            cbTipoDiseno.SelectedItem = ClasificacionDiseno.Mostrar(ClasificacionDiseno.LeerTipo(db,id));
+            cbPrioridad.SelectedIndex = orden.prioridad == "URGENTE" ? 1 : 0;
+            tbTelefono.Text = orden.telefono;
+            tbSolicita.Text = orden.solicitante;
+            tbRecibe.IsEditable = true;
+            tbRecibe.IsReadOnly = true;
+            tbRecibe.SelectedIndex = -1;
+            tbRecibe.Text = orden.quien_recibio;
+            dtpFecha.SelectedDate = FlujoDisenoPruebas.LeerFecha(orden.fecha_solicita);
+            dtpFechaNegativo.SelectedDate = FlujoDisenoPruebas.LeerFecha(orden.fecha_negativo);
+            dtpEntregaPrueba.SelectedDate = FlujoDisenoPruebas.LeerFecha(db.Bitacora.AsNoTracking()
+                .Where(b => b.id_orden == id && b.fecha_entrega != null && b.fecha_entrega != "")
+                .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault());
+            tbOrdenAnterior.Text = orden.orden_anterior;
+            tbCotizacion.Text = (orden.total ?? 0).ToString();
+            tbAnticipo.Text = (orden.anticipo ?? 0).ToString();
+            tbCostoAnterior.Text = (orden.costo_anterior ?? 0).ToString();
+            tbNombreTrabajo.Text = tbNombreTrabajoLona.Text = orden.nombre_trabajo;
+            tbCantidad.Text = tbCantidadLona.Text = orden.cantidad.ToString();
+            tbDescripcion.Text = tbDescripcionLona.Text = orden.especificaciones;
+            tbNotasRecepcion.Text = orden.notas_recepcion;
+            tbColorTintas.Text = orden.color_tintas;
+            tbTipoPapel.Text = orden.tipo_papel;
+            cbConFolio.Text = orden.con_folio;
+            tbDelNumero.Text = orden.del_numero;
+            tbAlNumero.Text = orden.al_numero;
+            cbTamaño.Text = orden.tamano;
+            tbOtros2.Text = orden.otros_2;
+            tbOtros1.Text = orden.otros_1;
+            cbPrimeraCopia.Text = orden.copia_1;
+            cbSegundaCopia.Text = orden.copia_2;
+            cbTerceraCopia.Text = orden.copia_3;
+            cbCuartaCopia.Text = orden.copia_4;
+            tbOtros3.Text = orden.otros_3;
+            tbNotas.Text = orden.otros_4;
+            chbPegado.IsChecked = orden.pegado == "SI";
+            chbEngrapado.IsChecked = orden.engrapado == "SI";
+            chbPerforacion.IsChecked = orden.perforacion == "SI";
+            chbRojo.IsChecked = orden.rojo == "SI";
+            chbBlanco.IsChecked = orden.blanco == "SI";
+            cbTipoMaquina.Text = orden.tipo_maquina;
+            cbEnvioA.Text = orden.envio_a;
+            tbCorreoLona.IsEnabled = FlujoDisenoPruebas.TieneFlujo(id);
+            if (tbCorreoLona.IsEnabled) tbCorreoLona.Text = FlujoDisenoPruebas.CorreoDeOrden(id);
+            tbLonaMedida.Text = orden.lona_medida;
+            chbLonaNormal.IsChecked = orden.lona_normal == "SI";
+            chbLonaTraslucida.IsChecked = orden.lona_traslucida == "SI";
+            chbLonaUv.IsChecked = orden.lona_impresion_uv == "SI";
+            chbLonaEcosolvente.IsChecked = orden.lona_impresion_ecosolvente == "SI";
+            chbLonaAcabadoBYO.IsChecked = orden.lona_acabado_byo == "SI";
+            chbLonaAcabadoBastilla.IsChecked = orden.lona_acabado_bastilla == "SI";
+            chbLonaAcabadoSobrante.IsChecked = orden.lona_acabado_sobrante == "SI";
+            chbLonaAcabadoBolsa.IsChecked = orden.lona_acabado_bolsa == "SI";
+            tbLonaAcabadoOtro.Text = orden.lona_acabado_otro;
+            tbLonaObservaciones.Text = orden.lona_acabado_observaciones;
+            tbVinilMedida.Text = orden.vinil_medida;
+            tbVinilObservaciones.Text = orden.vinil_observaciones;
+            tbOtroMaterial.Text = orden.otro_material;
+            chbVinilBrillante.IsChecked = orden.vinil_tipo_brillante == "SI";
+            chbVinilMate.IsChecked = orden.vinil_tipo_mate == "SI";
+            chbVinilUv.IsChecked = orden.vinil_impresion_uv == "SI";
+            chbVinilEcosolvente.IsChecked = orden.vinil_impresion_ecosolvente == "SI";
+            chbVinilEcono.IsChecked = orden.vinil_econo == "SI";
+            chbVinilEcoGris.IsChecked = orden.vinil_ecogris == "SI";
+            chbVinilAlta.IsChecked = orden.vinil_alta == "SI";
+            chbVinilMicro.IsChecked = orden.vinil_micro == "SI";
+            chbVinilTrans.IsChecked = orden.vinil_trans == "SI";
+            chbVinilEstBlanco.IsChecked = orden.vinil_est_blanco == "SI";
+            chbVinilEstTrans.IsChecked = orden.vinil_est_trans == "SI";
+            chbVinilReflejante.IsChecked = orden.vinil_reflejante == "SI";
+        }
+
+        private int? GuardarEdicion(int id, bool confirmar)
+        {
+            double folio;
+            try
+            {
+                using (var db = new ImpresosBDEntities())
+                using (var tx = db.Database.BeginTransaction())
+                {
+                    var orden = db.Ordenes.Single(o => o.id_orden == id);
+                    if (orden.estado == "CANCELADA") throw new InvalidOperationException("La orden está cancelada.");
+                    bool lona = FlujoDisenoPruebas.EsLona(orden);
+                    string trabajo = (lona ? tbNombreTrabajoLona.Text : tbNombreTrabajo.Text).Trim();
+                    if (trabajo == "" || !int.TryParse(lona ? tbCantidadLona.Text : tbCantidad.Text, out int cantidad) || cantidad <= 0)
+                        throw new InvalidOperationException("Indica el trabajo y una cantidad válida.");
+                    if (!lona && cbConFolio.Text == "SI" && (tbDelNumero.Text.Trim() == "" || tbAlNumero.Text.Trim() == ""))
+                        throw new InvalidOperationException("Indica los números inicial y final del folio del trabajo.");
+                    orden.nombre_trabajo = trabajo;
+                    orden.cantidad = cantidad;
+                    orden.telefono = tbTelefono.Text;
+                    orden.solicitante = tbSolicita.Text;
+                    orden.prioridad = cbPrioridad.Text;
+                    orden.fecha_negativo = dtpFechaNegativo.SelectedDate?.ToShortDateString() ?? "";
+                    orden.especificaciones = lona ? tbDescripcionLona.Text : tbDescripcion.Text;
+                    orden.total = float.Parse(tbCotizacion.Text);
+                    orden.anticipo = float.Parse(tbAnticipo.Text);
+                    orden.costo_anterior = float.Parse(tbCostoAnterior.Text);
+                    if (tbRecibe.SelectedItem is AccesosAreaDesarrollo.Persona receptor)
+                    {
+                        if (!AccesosAreaDesarrollo.Receptores().Any(p => p.Id == receptor.Id && p.Nombre == receptor.Nombre))
+                            throw new InvalidOperationException("La persona seleccionada ya no tiene autorización.");
+                        orden.quien_recibio = receptor.Nombre;
+                    }
+                    if (lona)
+                    {
+                        orden.envio_a = cbEnvioA.Text;
+                        orden.lona_medida = tbLonaMedida.Text;
+                        orden.lona_normal = chbLonaNormal.IsChecked == true ? "SI" : "NO";
+                        orden.lona_traslucida = chbLonaTraslucida.IsChecked == true ? "SI" : "NO";
+                        orden.lona_impresion_uv = chbLonaUv.IsChecked == true ? "SI" : "NO";
+                        orden.lona_impresion_ecosolvente = chbLonaEcosolvente.IsChecked == true ? "SI" : "NO";
+                        orden.lona_acabado_byo = chbLonaAcabadoBYO.IsChecked == true ? "SI" : "NO";
+                        orden.lona_acabado_bastilla = chbLonaAcabadoBastilla.IsChecked == true ? "SI" : "NO";
+                        orden.lona_acabado_sobrante = chbLonaAcabadoSobrante.IsChecked == true ? "SI" : "NO";
+                        orden.lona_acabado_bolsa = chbLonaAcabadoBolsa.IsChecked == true ? "SI" : "NO";
+                        orden.lona_acabado_otro = tbLonaAcabadoOtro.Text;
+                        orden.lona_acabado_observaciones = tbLonaObservaciones.Text;
+                        orden.vinil_medida = tbVinilMedida.Text;
+                        orden.vinil_observaciones = tbVinilObservaciones.Text;
+                        orden.otro_material = tbOtroMaterial.Text;
+                        orden.vinil_tipo_brillante = chbVinilBrillante.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_tipo_mate = chbVinilMate.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_impresion_uv = chbVinilUv.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_impresion_ecosolvente = chbVinilEcosolvente.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_econo = chbVinilEcono.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_ecogris = chbVinilEcoGris.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_alta = chbVinilAlta.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_micro = chbVinilMicro.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_trans = chbVinilTrans.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_est_blanco = chbVinilEstBlanco.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_est_trans = chbVinilEstTrans.IsChecked == true ? "SI" : "NO";
+                        orden.vinil_reflejante = chbVinilReflejante.IsChecked == true ? "SI" : "NO";
+                        if (tbCorreoLona.IsEnabled) db.Database.ExecuteSqlCommand("UPDATE dbo.FlujoDisenoPruebas SET contacto_correo=NULLIF(@p0,N'') WHERE id_orden=@p1;",
+                            tbCorreoLona.Text.Trim(), id);
+                    }
+                    else
+                    {
+                        orden.notas_recepcion = tbNotasRecepcion.Text;
+                        orden.color_tintas = tbColorTintas.Text;
+                        orden.tipo_papel = tbTipoPapel.Text;
+                        orden.con_folio = cbConFolio.Text;
+                        orden.del_numero = tbDelNumero.Text;
+                        orden.al_numero = tbAlNumero.Text;
+                        orden.tamano = cbTamaño.Text;
+                        orden.otros_1 = tbOtros1.Text;
+                        orden.otros_2 = tbOtros2.Text;
+                        orden.copia_1 = cbPrimeraCopia.Text;
+                        orden.copia_2 = cbSegundaCopia.Text;
+                        orden.copia_3 = cbTerceraCopia.Text;
+                        orden.copia_4 = cbCuartaCopia.Text;
+                        orden.otros_3 = tbOtros3.Text;
+                        orden.otros_4 = tbNotas.Text;
+                        orden.pegado = chbPegado.IsChecked == true ? "SI" : "NO";
+                        orden.engrapado = chbEngrapado.IsChecked == true ? "SI" : "NO";
+                        orden.perforacion = chbPerforacion.IsChecked == true ? "SI" : "NO";
+                        orden.rojo = chbRojo.IsChecked == true ? "SI" : "NO";
+                        orden.blanco = chbBlanco.IsChecked == true ? "SI" : "NO";
+                        orden.tipo_maquina = cbTipoMaquina.Text;
+                    }
+                    folio = orden.numero;
+                    db.SaveChanges();
+                    tx.Commit();
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!confirmar) throw;
+                MessageBox.Show(ex.GetBaseException().Message, "Editar orden");
+                return null;
+            }
+
+            try
+            {
+                UltimoPdf = GenerarPdfOrden(folio, permitirHistorica: true);
+                if (confirmar) ArchivosDePruebas.AbrirOrdenPdf(UltimoPdf);
+            }
+            catch (Exception ex)
+            {
+                if (!confirmar) throw;
+                MessageBox.Show("La orden quedó guardada. Puedes volver a imprimirla. " + ex.GetBaseException().Message, "Editar orden");
+            }
+            FlujoDisenoPruebas.NotificarCambio();
+            return id;
         }
 
         internal string UltimoPdf { get; private set; }
@@ -472,7 +678,8 @@ namespace ImpresosAlvarez
             {
                 _clientes = dbContext.Clientes.AsNoTracking().OrderBy(c => c.pseudonimo).ToList();
                 tbClientes.AutoCompleteSource = _clientes;
-                tbRecibe.Text = UsuarioRecepcion?.nombre ?? FlujoDisenoPruebas.Recepcion;
+                tbRecibe.ItemsSource = AccesosAreaDesarrollo.Receptores();
+                tbRecibe.SelectedValue = UsuarioRecepcion?.id_usuario;
                 tbCostoAnterior.Text = "0";
                 dtpEntregaPrueba.SelectedDate = DateTime.Today.AddDays(2);
 
@@ -483,7 +690,8 @@ namespace ImpresosAlvarez
                 cbRecibe.ItemsSource = _usuarios;
                 */
 
-                lblFolioOrden.Content = dbContext.Valores.First().numero_orden;
+                if (ordenEnEdicion.HasValue) CargarEdicion(dbContext, ordenEnEdicion.Value);
+                else lblFolioOrden.Content = dbContext.Valores.First().numero_orden;
             }
         }
 

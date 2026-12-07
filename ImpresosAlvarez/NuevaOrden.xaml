@@ -6,7 +6,7 @@
         xmlns:Syncfusion="clr-namespace:Syncfusion.Windows.Controls.Input;assembly=Syncfusion.SfInput.Wpf"
         xmlns:local="clr-namespace:ImpresosAlvarez"
         mc:Ignorable="d"
-        Title="Recepción · Nueva orden ficticia · ENTORNO DE PRUEBAS" Height="900" Width="1000" WindowStartupLocation="CenterScreen" WindowState="Maximized" Loaded="Window_Loaded">
+        Title="Recepción · Nueva orden" Height="900" Width="1000" WindowStartupLocation="CenterScreen" WindowState="Maximized" Loaded="Window_Loaded">
     <Grid Margin="5">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"></ColumnDefinition>
@@ -91,7 +91,7 @@
             <Label Grid.Column="0" Grid.Row="2" Grid.ColumnSpan="1" Style="{StaticResource LabelBold02}" Content="Fecha que solicita"></Label>
             <DatePicker x:Name="dtpFecha" Grid.Column="1" Grid.Row="2" Grid.ColumnSpan="1" VerticalAlignment="Center"></DatePicker>
             <Label Grid.Column="2" Grid.Row="2" Grid.ColumnSpan="1" Style="{StaticResource LabelBold02}" Content="Recibe"></Label>
-            <TextBox x:Name="tbRecibe" MaxLength="50" Grid.Column="3" Grid.Row="2" Grid.ColumnSpan="1" Style="{StaticResource TextBox01}"></TextBox>
+            <ComboBox x:Name="tbRecibe" Grid.Column="3" Grid.Row="2" Style="{StaticResource ComboBoxFlatStyle}" DisplayMemberPath="Nombre" SelectedValuePath="Id"/>
 
             <Label Grid.Column="0" Grid.Row="3" Grid.ColumnSpan="1" Style="{StaticResource LabelBold02}" Content="Orden Anterior"></Label>
             <TextBox x:Name="tbOrdenAnterior" Grid.Column="1" Grid.Row="3" Grid.ColumnSpan="1" Style="{StaticResource TextBox01}" MaxHeight="40"></TextBox>

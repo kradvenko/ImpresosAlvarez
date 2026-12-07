@@ -100,8 +100,13 @@ LEFT JOIN dbo.Usuarios responsable ON responsable.id_usuario=e.id_actor
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias(true)} operador ON operador.id_usuario=e.id_actor
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias()} persona ON persona.id_usuario=e.id_actor
 WHERE e.id_orden=@id AND ((e.area=N'IMPRESION' AND e.accion IN(N'Asignar',N'Tomar',N'Reasignar',N'Desasignar'))
+ OR e.area=N'MILI'
  OR (e.area=N'TERMINADO' AND e.accion IN(N'Terminar',N'Corregir participantes',N'Actividad anterior',N'Observación anterior')))
-ORDER BY e.id_evento DESC;
+UNION ALL
+SELECT N'MILI',N'Transferir',m.anterior,m.nuevo,m.momento_utc,m.motivo,COALESCE(u.nombre,m.actor)
+FROM dbo.MovimientosDisenoPruebas m LEFT JOIN dbo.Usuarios u ON u.id_usuario=m.id_usuario
+WHERE m.id_orden=@id AND m.accion=N'Transferir' AND m.anterior=N'MILI'
+ORDER BY instante_utc DESC;
 SELECT a.id_colaborador,COALESCE(p.alias,pa.alias,u.nombre),a.actividad,COALESCE(q.alias,qa.alias,v.nombre)
 FROM dbo.ActividadTerminadoPruebas a
 JOIN dbo.Usuarios u ON u.id_usuario=a.id_colaborador JOIN dbo.Usuarios v ON v.id_usuario=a.id_registro
@@ -137,6 +142,11 @@ SELECT momento_utc FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@id AND acci
                         var fila=new Renglon{Usuario=Texto(r,1),FechaInicio=Instante(r,2),FechaFin=Instante(r,3),
                             Detalle="Ingreso "+Instante(r,4)};
                         if(Texto(r,0)=="IMPRESION") Agregar(Impresion,fila,true);
+                        else if(Texto(r,0)=="MILI")
+                        {
+                            fila.Detalle = "Mili · " + fila.Detalle;
+                            Agregar(Impresion,fila);
+                        }
                         else if(Texto(r,0)=="TERMINADO") cierre=fila;
                     }
 
@@ -148,6 +158,13 @@ SELECT momento_utc FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@id AND acci
                         string accion=Texto(r,1);
                         if(Texto(r,0)=="IMPRESION")
                             Agregar(Impresion,Asignacion(accion,Texto(r,2),Texto(r,3),Instante(r,4)));
+                        else if (Texto(r,0)=="MILI")
+                        {
+                            var evento = Asignacion(accion,Texto(r,2),Texto(r,3),Instante(r,4));
+                            evento.Detalle = "Mili · " + evento.Detalle;
+                            if (string.IsNullOrWhiteSpace(evento.Usuario)) evento.Usuario=Texto(r,6);
+                            Agregar(Impresion,evento);
+                        }
                         else if (accion=="Terminar" || accion=="Corregir participantes")
                         {
                             if (accion=="Terminar" && registrador==null && !string.IsNullOrWhiteSpace(Texto(r,3))) registrador=Texto(r,3);

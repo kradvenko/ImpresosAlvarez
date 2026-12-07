@@ -75,7 +75,11 @@ namespace ImpresosAlvarez
 
         public void SetMainWindow()
         {
-            gAdministracion.Visibility = Visibility.Hidden;
+            gAdministracion.Visibility = gRecepcion.Visibility = gDiseno.Visibility = gImpresion.Visibility =
+                gTerminado.Visibility = gInventario.Visibility = Visibility.Hidden;
+            btnRecepcion.Visibility = btnDiseno.Visibility = btnImpresion.Visibility = btnTerminado.Visibility =
+                btnInventario.Visibility = btnContabilidad.Visibility = btnAdministracion.Visibility = Visibility.Hidden;
+            btnTablerosGlobal.Visibility = CurrentUser == null ? Visibility.Collapsed : Visibility.Visible;
             switch (Login.TipoDeSesion(CurrentUser?.tipo))
             {
                 case "ADMIN":
@@ -380,10 +384,13 @@ namespace ImpresosAlvarez
 
         private void btnTablerosProduccion_Click(object sender, RoutedEventArgs e)
         {
-            if (CurrentUser?.tipo != "ADMIN" && !ProduccionDesarrollo.EsJefe(CurrentUser) &&
-                CurrentUser?.tipo != "DISEÑO" && CurrentUser?.tipo != "TALLER" &&
-                CurrentUser?.tipo != "IMPRESION" && CurrentUser?.tipo != "TERMINADO") return;
-            new TablerosAreas { Owner = this }.Show();
+            btnTablerosAreas_Click(sender, e);
+        }
+
+        private void btnTrabajosEnMili_Click(object sender, RoutedEventArgs e)
+        {
+            if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, ProduccionDesarrollo.Mili)) return;
+            new TrabajosImpresion(CurrentUser, ProduccionDesarrollo.Mili) { Owner = this }.ShowDialog();
         }
 
         private void btnTrabajosEnImpresion_Click(object sender, RoutedEventArgs e)
@@ -419,7 +426,7 @@ namespace ImpresosAlvarez
 
         private void btnTablerosAreas_Click(object sender, RoutedEventArgs e)
         {
-            if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
+            if (CurrentUser == null) return;
             if (tablerosAreas == null)
             {
                 tablerosAreas = new TablerosAreas { Owner = this };

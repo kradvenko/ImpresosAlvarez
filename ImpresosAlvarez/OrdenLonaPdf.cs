@@ -52,7 +52,7 @@ namespace ImpresosAlvarez
                 {
                     var doc = new Document(pdf, tamano);
                     doc.Add(new AreaBreak(iText.Layout.Properties.AreaBreakType.NEXT_PAGE));
-                    doc.Add(new Paragraph("Orden " + folio + " · Detalles adicionales · ENTORNO DE PRUEBAS").SetBold());
+                    doc.Add(new Paragraph("Orden " + folio + " · Detalles adicionales" + EntornoAprobado.EtiquetaPruebas).SetBold());
                     foreach (var dato in formato.adicional) doc.Add(new Paragraph(dato).SetFontSize(10));
                     doc.Close();
                 }
@@ -109,7 +109,7 @@ namespace ImpresosAlvarez
             Marca(o.vinil_reflejante == "SI", 811, 347);
             Texto("Observaciones de vinil", o.vinil_observaciones, 40, 391, 765, 9, lineas: 4);
             Texto("Otro material", o.otro_material, 145, 454, 665, 9);
-            Texto("Entorno", "ENTORNO DE PRUEBAS", 645, 482, 166, 8, true);
+            if (EntornoAprobado.EsAislado) Texto("Entorno", "ENTORNO DE PRUEBAS", 645, 482, 166, 8, true);
         }
 
         private void Texto(string etiqueta, string valor, float x, float y, float ancho, float puntos, bool fuerte = false, int lineas = 1)

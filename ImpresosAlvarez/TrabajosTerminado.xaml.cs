@@ -25,6 +25,7 @@ namespace ImpresosAlvarez
         public TrabajosTerminado()
         {
             InitializeComponent();
+            Title = "Trabajos en Terminado" + EntornoAprobado.EtiquetaPruebas;
             MenuReimpresion.Agregar(dgTrabajos,f=>((Trabajo)f).numero);
             refresco.Tick+=(s,e)=>CargarOrdenes();
         }

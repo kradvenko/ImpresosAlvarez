@@ -27,11 +27,12 @@ EXEC @resultado = sys.sp_getapplock @Resource=N'ImpresosAlvarez.Pruebas.Folio',
 IF @resultado < 0 THROW 50003,N'No fue posible reservar el folio. Intente de nuevo.',1;");
         }
 
-        internal static void RegistrarAlta(ImpresosBDEntities db, Ordenes orden, DateTime fecha, int? usuario, string recibidoPor, string cliente, string correo)
+        internal static void RegistrarAlta(ImpresosBDEntities db, Ordenes orden, DateTime fecha, int? usuario, string recibidoPor, string cliente, string correo, int? receptor = null)
         {
             var bitacora = new Bitacora
             {
                 id_orden = orden.id_orden,
+                id_usuario = receptor,
                 nombre_cliente = (cliente ?? "").Substring(0, Math.Min(50, (cliente ?? "").Length)),
                 descripcion = orden.nombre_trabajo.Substring(0, Math.Min(50, orden.nombre_trabajo.Length)),
                 fecha_entrega = fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -444,7 +445,8 @@ END;";
             {
                 case "RECEPCION":
                 case "DISEÑO": return new[]{"IMPRESION","TERMINADO","POR ENTREGAR"};
-                case "IMPRESION": return new[]{"TERMINADO","POR ENTREGAR"};
+                case "IMPRESION": return new[]{"MILI","TERMINADO","POR ENTREGAR"};
+                case "MILI": return new[]{"TERMINADO","POR ENTREGAR"};
                 case "TERMINADO": return new[]{"POR ENTREGAR"};
                 default: return new string[0];
             }
@@ -458,11 +460,11 @@ END;";
             var pasos=valor.ToUpperInvariant().Replace("Ó","O").Replace("Ñ","N").Replace("Á","A")
                 .Split(new[]{'>',',',';','→'},StringSplitOptions.RemoveEmptyEntries)
                 .Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
-            var conocidos=new[]{"RECEPCION","DISENO","DISENO GRAFICO","PLOTTER","TALLER","IMPRESION",
+            var conocidos=new[]{"RECEPCION","DISENO","DISENO GRAFICO","PLOTTER","TALLER","IMPRESION","MILI",
                 "TERMINADO","POR ENTREGAR","ENTREGA","ENTREGADO"};
             if(pasos.Length==0 || pasos.Any(x=>!conocidos.Contains(x)))return null;
             var plan=pasos.Select(x=>x=="TALLER"?"IMPRESION":x)
-                .Where(x=>x=="IMPRESION"||x=="TERMINADO"||x=="POR ENTREGAR").Distinct().ToArray();
+                .Where(x=>x=="IMPRESION"||x=="MILI"||x=="TERMINADO"||x=="POR ENTREGAR").Distinct().ToArray();
             return plan.Length==0?null:string.Join(" > ",plan);
         }
 
@@ -495,7 +497,8 @@ WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC;",
             if(orden.estado=="TERMINADO")return "POR ENTREGAR";
             if(plan==null)return null;
             var pasos=plan.Split(new[]{" > "},StringSplitOptions.None);
-            if(orden.estado!="IMPRESION" && !(orden.estado=="DISEÑO" && EsLona(orden)) && pasos.Contains("IMPRESION"))return "IMPRESION";
+            if (orden.estado == "IMPRESION" && pasos.Contains("MILI")) return "MILI";
+            if(orden.estado!="IMPRESION" && orden.estado!="MILI" && !(orden.estado=="DISEÑO" && EsLona(orden)) && pasos.Contains("IMPRESION"))return "IMPRESION";
             return pasos.Contains("TERMINADO")?"TERMINADO":"POR ENTREGAR";
         }
 
@@ -504,7 +507,7 @@ WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC;",
 
         internal static bool TransferirRecepcion(Ordenes orden,Usuarios usuario,string destino)
         {
-            if((usuario?.tipo!="RECEPCION"&&usuario?.tipo!="ADMIN") || orden==null || orden.estado=="IMPRESION" || orden.estado=="CANCELADA")
+            if((usuario?.tipo!="RECEPCION"&&usuario?.tipo!="ADMIN") || orden==null || orden.estado=="IMPRESION" || orden.estado=="MILI" || orden.estado=="CANCELADA")
                 return false;
             return GuardarTransferencia(orden,usuario,destino,null,false,true);
         }
@@ -527,7 +530,7 @@ WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC;",
             // Recepción controla la entrada; cada área respeta los procesos ya acordados.
             if(!redirigirOriginal && origen=="DISEÑO" && !plotter && obligatorio!=null && obligatorio!=destino)
                 throw new InvalidOperationException("La orden debe pasar primero por " + obligatorio + ".");
-            string campoFecha=destino=="IMPRESION"?"inicio_impresion":destino=="TERMINADO"?"inicio_terminado":"inicio_por_entregar";
+            string campoFecha=destino=="MILI"?"":destino=="IMPRESION"?",inicio_impresion=@fecha":destino=="TERMINADO"?",inicio_terminado=@fecha":",inicio_por_entregar=@fecha";
 
             using (var c = Conexion())
             {
@@ -557,7 +560,7 @@ JOIN dbo.Bitacora b ON b.id_bitacora=f.id_bitacora WHERE f.id_orden=@id;";
                     }
                     cmd.Parameters.Add("@entregaCierre", SqlDbType.Date).Value = (object)entregaCierre ?? DBNull.Value;
                     cmd.Parameters.Add("@responsableTaller", SqlDbType.Int).Value =
-                        origen == "IMPRESION" && usuario.tipo == "IMPRESION" ? (object)usuario.id_usuario : DBNull.Value;
+                        (origen == "IMPRESION" || origen == "MILI") && (usuario.tipo == "IMPRESION" || origen == "MILI" && usuario.tipo == "TALLER") ? (object)usuario.id_usuario : DBNull.Value;
                     cmd.Parameters.Add("@fecha",SqlDbType.NVarChar,25).Value=destino=="POR ENTREGAR"
                         ? DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss",CultureInfo.InvariantCulture)
                         : DateTime.Today.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
@@ -579,7 +582,7 @@ BEGIN
    NULLIF(LTRIM(RTRIM(d.fecha_fin)),N'') IS NOT NULL AND (@responsable IS NULL OR d.id_usuario=@usuario))
  BEGIN SELECT 0; RETURN; END;
 END;
-IF @redirigirOriginal=0 AND @origen IN(N'IMPRESION',N'TERMINADO')
+IF @redirigirOriginal=0 AND @origen IN(N'IMPRESION',N'MILI',N'TERMINADO')
 BEGIN
  IF EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@origen)
  BEGIN
@@ -587,6 +590,7 @@ BEGIN
       AND fin_utc IS NOT NULL AND (@responsableTaller IS NULL OR id_responsable=@responsableTaller))
   BEGIN SELECT 0; RETURN; END;
  END
+ ELSE IF @origen=N'MILI' BEGIN SELECT 0; RETURN; END;
  ELSE IF @origen=N'IMPRESION' AND NOT EXISTS(
   SELECT 1 FROM (SELECT TOP(1) i.fecha_fin,i.id_usuario FROM dbo.Impresion i WITH(UPDLOCK,HOLDLOCK)
     WHERE i.id_orden=@id ORDER BY i.id_impresion DESC) i
@@ -606,9 +610,10 @@ BEGIN
  IF @confirmacion=0 THROW 51010,N'La orden requiere la autorización del cliente antes del envío.',1;
  SET @aprobar=1;
 END;
-UPDATE dbo.Ordenes SET estado=@destino," + campoFecha + @"=@fecha,
+UPDATE dbo.Ordenes SET estado=@destino" + campoFecha + @",
  autorizado=CASE WHEN @aprobar=1 THEN N'SI' ELSE autorizado END
 WHERE id_orden=@id AND estado=@origen AND
+ NOT EXISTS(SELECT 1 FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id) AND
  NOT (@origen=N'DISEÑO' AND @destino=N'IMPRESION' AND UPPER(LTRIM(RTRIM(ISNULL(tipo_orden,N''))))=N'LONA/VINIL');
 IF @@ROWCOUNT<>1
 BEGIN
@@ -629,7 +634,21 @@ BEGIN
   FROM dbo.Ordenes WHERE id_orden=@id;
  END;
 END;
-IF @integrado=1 AND @destino IN(N'IMPRESION',N'TERMINADO') AND NOT EXISTS(
+IF @destino=N'MILI' AND @integrado=0
+BEGIN
+ DECLARE @bitacoraMili int;
+ SELECT TOP (1) @bitacoraMili=id_bitacora FROM dbo.Bitacora WITH(HOLDLOCK) WHERE id_orden=@id ORDER BY id_bitacora DESC;
+ IF @bitacoraMili IS NULL
+ BEGIN
+  INSERT dbo.Bitacora(id_orden) VALUES(@id);
+  SET @bitacoraMili=CONVERT(int,SCOPE_IDENTITY());
+ END;
+ INSERT dbo.FlujoDisenoPruebas(id_orden,id_bitacora,area,estado)
+ SELECT @id,@bitacoraMili,CASE WHEN tipo_orden=N'LONA/VINIL' THEN N'Plotter' ELSE N'Diseño' END,N'Recepción'
+ FROM dbo.Ordenes WHERE id_orden=@id;
+ SET @integrado=1;
+END;
+IF @integrado=1 AND @destino IN(N'IMPRESION',N'MILI',N'TERMINADO') AND NOT EXISTS(
  SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@destino)
 BEGIN
  INSERT dbo.TrabajoProduccionPruebas(id_orden,area,origen,ingreso_utc)
