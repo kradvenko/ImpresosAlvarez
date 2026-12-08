@@ -293,38 +293,42 @@ namespace ImpresosAlvarez
             cotizaciones.Show();
         }
 
+        private bool AbrirFiscalEnProduccion()
+        {
+            if (!EntornoAprobado.EsAislado) return true;
+
+            MessageBox.Show(this, "El acceso a los formularios fiscales está bloqueado en el entorno aislado.", "ENTORNO DE PRUEBAS");
+            return false;
+        }
+
         private void btnFacturaDigital_Click(object sender, RoutedEventArgs e)
         {
-            if (!PuedeRecepcion) return;
-            FacturaDigital factura = new FacturaDigital { Owner=this };
-            factura.Show();
+            if (!PuedeRecepcion || !AbrirFiscalEnProduccion()) return;
+            new FacturaDigital().Show();
         }
 
         private void btnComplemento_Click(object sender, RoutedEventArgs e)
         {
-            if (!PuedeRecepcion) return;
-            ComplementoPago complemento = new ComplementoPago { Owner=this };
-            complemento.Show();
+            if (!PuedeRecepcion || !AbrirFiscalEnProduccion()) return;
+            new ComplementoPago().Show();
         }
 
         private void btnCobranzaPendiente_Click(object sender, RoutedEventArgs e)
         {
             if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
-            new CobranzaPendiente(ReferenceEquals(sender, btnFacturasSinPagar)) { Owner = this }.Show();
+            new CobranzaPendiente() { Owner = this }.Show();
         }
 
         private void btnControlFacturas_Click(object sender, RoutedEventArgs e)
         {
-            if (!PuedeRecepcion) return;
-            ControlFacturas control = new ControlFacturas { Owner=this };
-            control.Show();
+            if (!PuedeRecepcion || !AbrirFiscalEnProduccion()) return;
+            new ControlFacturas().Show();
         }
 
         private void btnControlComplementos_Click(object sender, RoutedEventArgs e)
         {
-            if (!PuedeRecepcion) return;
-            ControlComplementos control = new ControlComplementos { Owner=this };
-            control.Show();
+            if (!PuedeRecepcion || !AbrirFiscalEnProduccion()) return;
+            new ControlComplementos().Show();
         }
 
         private void btnCalculadora_Click(object sender, RoutedEventArgs e)
@@ -595,9 +599,8 @@ namespace ImpresosAlvarez
 
         private void btnFacturasPendientesPago_Click(object sender, RoutedEventArgs e)
         {
-            if (!PuedeRecepcion) return;
-            PendientesPorPagar pendientes = new PendientesPorPagar() { Owner = this };
-            pendientes.Show();
+            if (!PuedeRecepcion || !AbrirFiscalEnProduccion()) return;
+            new PendientesPorPagar().ShowDialog();
         }
 
         private void btnNotasPendientesPorPagar_Click(object sender, RoutedEventArgs e)

@@ -6,12 +6,6 @@
     <DockPanel Background="#F3F6FA">
         <StackPanel DockPanel.Dock="Top" Margin="20,20,20,0">
             <TextBlock x:Name="Encabezado" FontSize="25" FontWeight="SemiBold" Foreground="#172D49" Margin="0,0,0,12"/>
-            <StackPanel x:Name="Metodos" Orientation="Horizontal" Margin="0,0,0,12">
-                <RadioButton x:Name="PPD" GroupName="Metodo" Content="Facturas PPD" Margin="0,0,18,0" Checked="Filtrar"/>
-                <RadioButton x:Name="TodosMetodos" GroupName="Metodo" IsChecked="True" Content="Todos" Checked="Filtrar" Margin="0,0,18,0"/>
-                <RadioButton x:Name="SinMetodo" GroupName="Metodo" Content="Sin confirmar" Checked="Filtrar" Margin="0,0,18,0"/>
-                <RadioButton x:Name="PUE" GroupName="Metodo" Content="Facturas PUE" Checked="Filtrar"/>
-            </StackPanel>
             <DockPanel Margin="0,0,0,12">
                 <Button DockPanel.Dock="Right" Content="Actualizar" Padding="14,4" Margin="12,0,0,0" Click="Cargar_Click"/>
                 <TextBlock DockPanel.Dock="Left" Text="Buscar por folio o cliente" VerticalAlignment="Center" Margin="0,0,10,0"/>
@@ -33,9 +27,8 @@
                 <DataGridTextColumn Header="Folio" Binding="{Binding Folio}" Width="80"/>
                 <DataGridTextColumn Header="Emisión" Binding="{Binding Fecha,StringFormat=dd/MM/yyyy,TargetNullValue=—}" Width="96"/>
                 <DataGridTextColumn Header="Cliente" Binding="{Binding Cliente}" Width="2*"/>
-                <DataGridTextColumn x:Name="ColumnaMetodo" Header="Método" Binding="{Binding Metodo}" Width="65"/>
                 <DataGridTextColumn Header="Importe original" Binding="{Binding Original,StringFormat=C2}" Width="110"/>
-                <DataGridTextColumn x:Name="ColumnaPagos" Header="Pagos" Binding="{Binding Pagos,StringFormat=C2}" Width="88"/>
+                <DataGridTextColumn Header="Abonos" Binding="{Binding Pagos,StringFormat=C2}" Width="88"/>
                 <DataGridTextColumn Header="Saldo pendiente" Binding="{Binding Saldo,StringFormat=C2}" Width="110"/>
                 <DataGridTextColumn Header="Días" Binding="{Binding Antiguedad,TargetNullValue=—}" Width="48"/>
                 <DataGridTextColumn Header="Vencimiento" Binding="{Binding Vencimiento,StringFormat=dd/MM/yyyy,TargetNullValue=—}" Width="96"/>

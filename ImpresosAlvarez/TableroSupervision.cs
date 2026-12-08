@@ -204,20 +204,12 @@ namespace ImpresosAlvarez
         private static Cobros ConsultarCobros()
         {
             var resultado=new Cobros();
-            var notas=ConsultaCobranza.Cargar(false).Filas.Where(d=>d.Saldo>0).ToList();
-            var facturas=ConsultaCobranza.Cargar(true).Filas.Where(d=>d.Saldo>0).ToList();
+            var notas=ConsultaCobranza.CargarNotas().Filas.Where(d=>d.Saldo>0).ToList();
             resultado.TotalNotas=notas.Count;
-            resultado.Pue=facturas.Count(d=>d.Metodo=="PUE");
-            resultado.Ppd=facturas.Count(d=>d.Metodo=="PPD");
-            resultado.SinMetodo=facturas.Count-resultado.Pue-resultado.Ppd;
-            resultado.Documentos=notas.Concat(facturas).OrderBy(d=>d.Vencimiento??DateTime.MaxValue)
+            resultado.Documentos=notas.OrderBy(d=>d.Vencimiento??DateTime.MaxValue)
                 .ThenBy(d=>d.Fecha??DateTime.MaxValue).ToList();
             using(var db=new ImpresosBDEntities())
             {
-                resultado.ConceptosFactura=db.DetalleFactura.AsNoTracking().Where(x=>x.descripcion!=null&&
-                    db.Facturas.Any(f=>f.id_factura==x.id_factura&&f.total>0&&f.pagada!="SI"))
-                    .GroupBy(x=>x.id_factura).Select(g=>new{Id=g.Key,Concepto=g.OrderBy(x=>x.id_detallefactura).Select(x=>x.descripcion).FirstOrDefault()})
-                    .ToDictionary(x=>x.Id,x=>x.Concepto);
                 resultado.ConceptosNota=db.DetalleNota.AsNoTracking().Where(x=>x.descripcion!=null&&
                     db.Notas.Any(n=>n.id_nota==x.id_nota&&n.estado=="ACTIVO"&&n.pagada=="NO"))
                     .GroupBy(x=>x.id_nota).Select(g=>new{Id=g.Key,Concepto=g.OrderBy(x=>x.id_detallenota).Select(x=>x.descripcion).FirstOrDefault()})
@@ -353,14 +345,8 @@ OUTER APPLY(SELECT MAX(m.instante_utc) Momento FROM dbo.EventosProduccionPruebas
 OUTER APPLY(SELECT TOP(1) b.fecha_entrega FROM dbo.Bitacora b WHERE b.id_orden=o.id_orden ORDER BY b.id_bitacora DESC)b
 WHERE (LTRIM(RTRIM(o.fecha_solicita)) IN(@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7) OR LEFT(o.fecha_solicita,10)=@p0)
  OR o.estado IN(N'RECEPCION',N'DISEÑO',N'IMPRESION',N'MILI',N'TERMINADO',N'POR ENTREGAR');",parametros).ToList();
-                datos.FacturasPorPersona = new List<ConteoPersona>();
                 if (verFinanzas)
-                {
                     datos.Notas=db.Notas.Count(n=>fechas.Contains(n.fecha.Trim())||n.fecha.StartsWith(iso));
-                    datos.FacturasPorPersona=db.Facturas.AsNoTracking().Where(f=>fechas.Contains(f.fecha.Trim())||f.fecha.StartsWith(iso))
-                        .GroupBy(f=>f.usuario).Select(g=>new ConteoPersona{Nombre=g.Key,Total=g.Count()}).ToList();
-                    datos.Facturas=datos.FacturasPorPersona.Sum(x=>x.Total);
-                }
                 datos.EntregasPorPersona=db.Database.SqlQuery<ConteoPersona>($@"
 SELECT COALESCE(p.alias,u.nombre) Nombre,COUNT(*) Total
 FROM dbo.Ordenes o
@@ -378,7 +364,7 @@ ELSE EXEC(N'SELECT DISTINCT r.id_orden FROM dbo.IA_RecepcionFisica r JOIN dbo.Or
             var lista=AccesosAreaDesarrollo.Receptores().Select(p=>p.Nombre);
             var capturas=datos.Recepcion.Where(o=>o.Captura==hoy&&o.Estado!="CANCELADA").Select(o=>o.Capturo);
             datos.Personal=lista.Concat(capturas)
-                .Concat(datos.FacturasPorPersona.Select(x=>x.Nombre)).Concat(datos.EntregasPorPersona.Select(x=>x.Nombre))
+                .Concat(datos.EntregasPorPersona.Select(x=>x.Nombre))
                 .Where(n=>!string.IsNullOrWhiteSpace(n)).GroupBy(ClavePersona).Select(g=>g.First()).ToArray();
             datos.Activas.AddRange(datos.Recepcion.Where(o=>ActivaRecepcion(o.Estado)).Select(o=>o.Trabajo));
             AplicarBloqueos(datos.Activas,"RECEPCION");
@@ -569,7 +555,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             int riesgos=activas.Count(o=>o.Riesgo==0||o.RiesgoOperativo||o.Riesgo==1&&o.Estado!="POR ENTREGAR");
             var fisicas=datos.ConfirmacionFisica;
             Indicador("Pedidos de hoy",hoy.Count,"#C7E5FA","☷");
-            if(verFinanzas)Indicador("Notas y facturas hoy",datos.Notas+datos.Facturas,"#CCF3DB","▤");
+            if(verFinanzas)Indicador("Notas hoy",datos.Notas,"#CCF3DB","▤");
             Indicador("Activas en producción",produccion,"#E4D8FF","↻");
             Indicador("Compromisos de hoy",comprometidas.Count,"#FFE8AE","◷");
             Indicador("Atrasadas o en riesgo",riesgos,"#FFD5DD","!");
@@ -586,14 +572,13 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             if(verFinanzas)PintarCobros(1,0,2);
             var personal=Seccion("●  Equipo de Recepción",1,2,2,Azul);
             var equipo=new StackPanel{Margin=new Thickness(10,4,8,5)};
-            equipo.Children.Add(Texto(verFinanzas?"Capturadas · Facturas · Entregadas":"Capturadas · Entregadas",17,Tinta,true));
+            equipo.Children.Add(Texto("Capturadas · Entregadas",17,Tinta,true));
             foreach(var nombre in Pagina(datos.Personal.ToList(),4,false))
             {
                 var clave=ClavePersona(nombre);
                 int pedidos=hoy.Count(x=>ClavePersona(x.Capturo)==clave);
-                int facturas=datos.FacturasPorPersona.Where(x=>ClavePersona(x.Nombre)==clave).Sum(x=>x.Total);
                 int entregadas=datos.EntregasPorPersona.Where(x=>ClavePersona(x.Nombre)==clave).Sum(x=>x.Total);
-                equipo.Children.Add(Texto(Iniciales(nombre)+"   "+nombre+"   ·   "+pedidos+"  /  "+(verFinanzas?facturas+"  /  ":"")+entregadas,18,Tinta,true));
+                equipo.Children.Add(Texto(Iniciales(nombre)+"   "+nombre+"   ·   "+pedidos+"  /  "+entregadas,18,Tinta,true));
             }
             if(verFinanzas)equipo.Children.Add(Texto("Notas: "+datos.Notas+" · sin autor verificable",15,"#46627C"));
             personal.Children.Add(equipo);
@@ -635,8 +620,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             var cuerpo=new StackPanel{Margin=new Thickness(11,4,10,4)};
             panel.Children.Add(cuerpo);
             if(cobros==null){cuerpo.Children.Add(Texto("Consultando cobranza…",17,Tinta));return;}
-            cuerpo.Children.Add(Texto("Notas "+cobros.TotalNotas+"   ·   PUE "+cobros.Pue+"   ·   PPD "+cobros.Ppd+
-                (cobros.SinMetodo>0?"   ·   Sin método "+cobros.SinMetodo:""),17,Tinta,true));
+            cuerpo.Children.Add(Texto("Notas "+cobros.TotalNotas,17,Tinta,true));
             if(cobros.Error)cuerpo.Children.Add(Texto("Consulta de cobranza desactualizada",16,"#A93446",true));
             if(privado){cuerpo.Children.Add(Texto("Privacidad TV activa",18,"#46627C"));return;}
             foreach(var doc in Pagina(cobros.Documentos,2,false))
@@ -644,10 +628,9 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
                 string plazo=doc.Vencimiento.HasValue?
                     "Vence "+doc.Vencimiento.Value.ToString("dd/MM")+" · "+Math.Max(0,(DateTime.Today-doc.Vencimiento.Value.Date).Days)+" d de atraso":
                     "Sin venc. registrado";
-                var texto=Texto((doc.NotaId>0?"Nota ":"Factura ")+doc.Folio+"  ·  "+doc.Cliente,16,Tinta,true);
+                var texto=Texto("Nota "+doc.Folio+"  ·  "+doc.Cliente,16,Tinta,true);
                 texto.TextTrimming=TextTrimming.CharacterEllipsis;cuerpo.Children.Add(texto);
-                var catalogo=doc.NotaId>0?cobros.ConceptosNota:cobros.ConceptosFactura;
-                if(catalogo.TryGetValue(doc.NotaId>0?doc.NotaId:doc.FacturaId,out string concepto)&&!string.IsNullOrWhiteSpace(concepto))
+                if(cobros.ConceptosNota.TryGetValue(doc.NotaId,out string concepto)&&!string.IsNullOrWhiteSpace(concepto))
                     cuerpo.Children.Add(Linea(concepto,15));
                 var saldo=Texto(doc.Original.ToString("C2",ConsultaCobranza.Cultura)+" · Saldo "+doc.Saldo.ToString("C2",ConsultaCobranza.Cultura)+" · "+plazo,15,"#46627C");
                 saldo.TextTrimming=TextTrimming.CharacterEllipsis;cuerpo.Children.Add(saldo);
@@ -834,14 +817,14 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             internal List<ProduccionDesarrollo.TiempoResponsable> TiemposTaller = new List<ProduccionDesarrollo.TiempoResponsable>();
             internal readonly List<Trabajo> Activas=new List<Trabajo>(), Cerradas=new List<Trabajo>();
             internal List<RecepcionFila> Recepcion;
-            internal List<ConteoPersona> FacturasPorPersona, EntregasPorPersona;
+            internal List<ConteoPersona> EntregasPorPersona;
             internal HashSet<int> ConfirmacionFisica;
             internal string[] Personal=new string[0];
             internal string Supervisor;
             internal bool HayConfirmacion;
             internal List<ProduccionDesarrollo.ProductividadTerminado> Productividad;
             internal List<ClasificacionDiseno.Evento> Medicion;
-            internal int Notas,Facturas;
+            internal int Notas;
             internal string Periodo;
             internal string[] Disenadores=new string[0];
         }
@@ -883,9 +866,9 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
         }
         private sealed class Cobros
         {
-            internal int TotalNotas,Pue,Ppd,SinMetodo;
+            internal int TotalNotas;
             internal bool Error;
-            internal Dictionary<int,string> ConceptosNota=new Dictionary<int,string>(),ConceptosFactura=new Dictionary<int,string>();
+            internal Dictionary<int,string> ConceptosNota=new Dictionary<int,string>();
             internal List<ConsultaCobranza.Documento> Documentos=new List<ConsultaCobranza.Documento>();
         }
         public sealed class RecepcionFila
