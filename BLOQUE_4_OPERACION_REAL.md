@@ -19,6 +19,7 @@ Diseño y Plotter permiten asignar, desasignar y reasignar con el catálogo de D
 - Recepción validó ambas modalidades, Receptor, PDF, edición, reimpresión y repetición de una orden anterior. Se reprodujo la excepción con 21 caracteres en `Ordenes.lona_acabado_otro`, cuyo máximo es 20. El formulario conservó lo capturado y guardó al corregir el valor.
 - Los servicios operativos verificaron asignación, devolución a cola y reasignación sin perfil administrativo para Diseño, Plotter, Impresión y Mili. También se comprobaron los tiempos independientes tras un relevo y dos participantes en Terminado.
 - En las ventanas WPF de Impresión y Mili se comprobaron el desplegable Responsable y los botones de asignar, desasignar, iniciar, reasignar y finalizar. La sesión compartida de Terminado abrió su pantalla y los cuatro tableros desde el menú.
+- La consulta del tablero verificó tiempos de más de un responsable en cada flujo. Quedan pendientes la comprobación visual de su refresco y la prueba de los botones de Diseño y Plotter en pantalla. Las operaciones de Diseño y Plotter pasaron por el servicio con un perfil operativo.
 - La prueba de 15 sesiones concurrentes comprobó folios únicos y reintentos de órdenes y notas. La prueba fiscal fue simulada. La prueba de ventanas conservó el borrador y permitió usar el menú mientras coexistían dos órdenes, otros módulos y un tablero.
 - La compilación de desarrollo registró cero errores y 132 advertencias heredadas.
 
