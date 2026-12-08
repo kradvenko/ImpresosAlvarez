@@ -13,6 +13,8 @@ Recepción muestra los campos y límites que reporta Entity Framework al rechaza
 
 Diseño y Plotter permiten asignar, desasignar y reasignar con el catálogo de Diseño. Impresión y Mili usan el desplegable Responsable y conservan los motivos de los relevos. El tablero calcula los minutos de cada responsable a partir del inicio, el final y los movimientos de asignación. Terminado conserva el registro de participantes, actividades y persona que registra la finalización.
 
+Seguimiento de Órdenes muestra los trabajos LONA/VINIL en una ficha de consulta con los colores de Nueva Orden, fechas, datos de recepción, opciones marcadas por separado y notas. Los importes se muestran a Recepción y Administración. La ficha NORMAL, los historiales y las transferencias conservan su implementación. Este ajuste visual no requiere una migración adicional.
+
 ## Verificaciones en desarrollo
 
 - Base independiente restaurada en ADATA y configuración de integración local. El script 130 se ejecutó dos veces y conservó dos identidades de auditoría. `DBCC CHECKDB` terminó sin errores.
@@ -22,6 +24,7 @@ Diseño y Plotter permiten asignar, desasignar y reasignar con el catálogo de D
 - La consulta del tablero verificó tiempos de más de un responsable en cada flujo. Quedan pendientes la comprobación visual de su refresco y la prueba de los botones de Diseño y Plotter en pantalla. Las operaciones de Diseño y Plotter pasaron por el servicio con un perfil operativo.
 - La prueba de 15 sesiones concurrentes comprobó folios únicos y reintentos de órdenes y notas. La prueba fiscal fue simulada. La prueba de ventanas conservó el borrador y permitió usar el menú mientras coexistían dos órdenes, otros módulos y un tablero.
 - La compilación de desarrollo registró cero errores y 132 advertencias heredadas.
+- El ajuste de Seguimiento compiló sin errores. La prueba de la ficha WPF en memoria comprobó sus campos de solo lectura, las 20 marcas, las fechas y el regreso a NORMAL. Se verificó la visibilidad de importes con Recepción, Administración, Diseño, Impresión y Terminado.
 
 ## Archivos
 
@@ -29,4 +32,5 @@ Diseño y Plotter permiten asignar, desasignar y reasignar con el catálogo de D
 - Diseño y Plotter: `DisenoOrdenesPendientes.xaml.cs` y `FlujoDisenoPruebas.cs`.
 - Taller, auditoría y tablero: `AccesosAreaDesarrollo.cs`, `ProduccionDesarrollo.cs`, `TrabajosImpresion.xaml`, `TrabajosImpresion.xaml.cs` y `TableroSupervision.cs`.
 - SQL: nuevo archivo `130_SesionesCompartidas.sql`.
+- Seguimiento LONA/VINIL: `SeguimientoOrdenes.xaml` y `SeguimientoOrdenes.xaml.cs`.
 - El commit de preparación también actualiza `Login.xaml.cs`, `CatalogoPersonal.cs` y `BLOQUE_3_OPERACION_REAL.md` para conservar el ajuste de claves cortas y diagnóstico de conexión.

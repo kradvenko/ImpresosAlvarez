@@ -388,7 +388,213 @@
 
         <ScrollViewer x:Name="FichaLona" Grid.Column="1" Grid.Row="0" Margin="5" Visibility="Collapsed"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="DatosLona" Margin="8,4,8,4"/>
+            <ScrollViewer.Resources>
+                <local:MarcaSeguimientoConverter x:Key="MarcaFichaLona"/>
+                <Style x:Key="CampoFichaLona" TargetType="StackPanel">
+                    <Setter Property="Margin" Value="5,2"/>
+                </Style>
+                <Style x:Key="EtiquetaFichaLona" TargetType="TextBlock">
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                </Style>
+                <Style x:Key="TituloFichaLona" TargetType="TextBlock" BasedOn="{StaticResource EtiquetaFichaLona}">
+                    <Setter Property="FontSize" Value="17"/>
+                    <Setter Property="Margin" Value="5,6,0,3"/>
+                </Style>
+                <Style x:Key="ValorFichaLona" TargetType="TextBox">
+                    <Setter Property="IsReadOnly" Value="True"/>
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                    <Setter Property="MinHeight" Value="24"/>
+                    <Setter Property="Padding" Value="5,2"/>
+                    <Setter Property="Background" Value="White"/>
+                    <Setter Property="BorderBrush" Value="#8C9BAE"/>
+                </Style>
+                <Style x:Key="OpcionFichaLona" TargetType="CheckBox">
+                    <Setter Property="IsHitTestVisible" Value="False"/>
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Margin" Value="5,2,10,3"/>
+                </Style>
+            </ScrollViewer.Resources>
+            <StackPanel x:Name="DatosLona" Margin="4" Background="#FFF5F8FC">
+                <TextBlock Text="LONA/VINIL" Style="{StaticResource TituloFichaLona}"/>
+                <UniformGrid Columns="3">
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Cliente"/>
+                        <TextBox x:Name="ClienteLona" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Solicitante"/>
+                        <TextBox Text="{Binding solicitante, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Teléfono"/>
+                        <TextBox Text="{Binding telefono, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                </UniformGrid>
+                <UniformGrid Columns="4">
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Fecha que se solicitó"/>
+                        <TextBox Text="{Binding fecha_solicita, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Hora"/>
+                        <TextBox Text="{Binding hora_solicita, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Recibe"/>
+                        <TextBox Text="{Binding quien_recibio, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Entrega comprometida"/>
+                        <TextBox x:Name="EntregaLona" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                </UniformGrid>
+                <UniformGrid Columns="2">
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Folio"/>
+                        <TextBox Text="{Binding numero, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Prioridad"/>
+                        <TextBox Text="{Binding prioridad, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                </UniformGrid>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Nombre del trabajo"/>
+                        <TextBox Text="{Binding nombre_trabajo, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Cantidad"/>
+                        <TextBox Text="{Binding cantidad, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                </Grid>
+                <UniformGrid Columns="2">
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Medio de recepción"/>
+                        <TextBox Text="{Binding envio_a, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Correo de la orden"/>
+                        <TextBox x:Name="CorreoLona" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                </UniformGrid>
+                <TextBlock Text="Lona" Style="{StaticResource TituloFichaLona}"/>
+                <Border Background="#FFFFA17E" Padding="5" Margin="0,0,0,6">
+                    <StackPanel>
+                        <UniformGrid Columns="3">
+                            <StackPanel Style="{StaticResource CampoFichaLona}">
+                                <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Medida"/>
+                                <TextBox Text="{Binding lona_medida, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource CampoFichaLona}">
+                                <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Otro acabado"/>
+                                <TextBox Text="{Binding lona_acabado_otro, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource CampoFichaLona}">
+                                <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Observaciones"/>
+                                <TextBox Text="{Binding lona_acabado_observaciones, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                            </StackPanel>
+                        </UniformGrid>
+                        <TextBlock Text="Material" Style="{StaticResource EtiquetaFichaLona}" Margin="5,3"/>
+                        <WrapPanel>
+                            <CheckBox Content="Normal" IsChecked="{Binding lona_normal, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Traslúcida" IsChecked="{Binding lona_traslucida, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                        </WrapPanel>
+                        <TextBlock Text="Impresión" Style="{StaticResource EtiquetaFichaLona}" Margin="5,3"/>
+                        <WrapPanel>
+                            <CheckBox Content="UV" IsChecked="{Binding lona_impresion_uv, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Ecosolvente" IsChecked="{Binding lona_impresion_ecosolvente, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                        </WrapPanel>
+                        <TextBlock Text="Acabados" Style="{StaticResource EtiquetaFichaLona}" Margin="5,3"/>
+                        <WrapPanel>
+                            <CheckBox Content="B Y O" IsChecked="{Binding lona_acabado_byo, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Bastilla" IsChecked="{Binding lona_acabado_bastilla, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Con sobrante" IsChecked="{Binding lona_acabado_sobrante, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Con bolsa" IsChecked="{Binding lona_acabado_bolsa, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="Vinil" Style="{StaticResource TituloFichaLona}"/>
+                <Border Background="#FF8DCE9A" Padding="5" Margin="0,0,0,6">
+                    <StackPanel>
+                        <UniformGrid Columns="2">
+                            <StackPanel Style="{StaticResource CampoFichaLona}">
+                                <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Medida"/>
+                                <TextBox Text="{Binding vinil_medida, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource CampoFichaLona}">
+                                <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Observaciones"/>
+                                <TextBox Text="{Binding vinil_observaciones, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                            </StackPanel>
+                        </UniformGrid>
+                        <TextBlock Text="Tipo e impresión" Style="{StaticResource EtiquetaFichaLona}" Margin="5,3"/>
+                        <WrapPanel>
+                            <CheckBox Content="Brillante" IsChecked="{Binding vinil_tipo_brillante, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Mate" IsChecked="{Binding vinil_tipo_mate, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="UV" IsChecked="{Binding vinil_impresion_uv, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Ecosolvente" IsChecked="{Binding vinil_impresion_ecosolvente, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                        </WrapPanel>
+                        <TextBlock Text="Materiales y opciones" Style="{StaticResource EtiquetaFichaLona}" Margin="5,3"/>
+                        <WrapPanel>
+                            <CheckBox Content="Econo" IsChecked="{Binding vinil_econo, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Eco gris" IsChecked="{Binding vinil_ecogris, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Alta adherencia" IsChecked="{Binding vinil_alta, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Microperforado" IsChecked="{Binding vinil_micro, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Transparente" IsChecked="{Binding vinil_trans, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Est. blanco" IsChecked="{Binding vinil_est_blanco, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Est. trans." IsChecked="{Binding vinil_est_trans, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                            <CheckBox Content="Reflejante" IsChecked="{Binding vinil_reflejante, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <UniformGrid Columns="3">
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Otro material"/>
+                        <TextBox Text="{Binding otro_material, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Orden anterior"/>
+                        <TextBox Text="{Binding orden_anterior, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Fecha anterior"/>
+                        <TextBox Text="{Binding fecha_negativo, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                    </StackPanel>
+                </UniformGrid>
+                <StackPanel Style="{StaticResource CampoFichaLona}">
+                    <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Especificaciones"/>
+                    <TextBox Text="{Binding especificaciones, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource CampoFichaLona}">
+                    <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Notas"/>
+                    <TextBox Text="{Binding otros_4, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource CampoFichaLona}">
+                    <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Notas de recepción"/>
+                    <TextBox Text="{Binding notas_recepcion, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                </StackPanel>
+                <StackPanel x:Name="ImportesLona" Visibility="Collapsed">
+                    <UniformGrid Columns="3">
+                        <StackPanel Style="{StaticResource CampoFichaLona}">
+                            <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Cotización"/>
+                            <TextBox Text="{Binding total, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource CampoFichaLona}">
+                            <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Anticipo"/>
+                            <TextBox Text="{Binding anticipo, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource CampoFichaLona}">
+                            <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Costo anterior"/>
+                            <TextBox Text="{Binding costo_anterior, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                        </StackPanel>
+                    </UniformGrid>
+                </StackPanel>
+            </StackPanel>
         </ScrollViewer>
 
         <Grid Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="2">
@@ -495,5 +701,3 @@
         </Grid>
     </Grid>
 </Window>
-
-    

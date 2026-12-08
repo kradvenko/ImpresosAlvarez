@@ -28,6 +28,16 @@ namespace ImpresosAlvarez
         public String Numero { get; set; }
         public FacturaNota() { }
     }
+
+    public sealed class MarcaSeguimientoConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+            string.Equals((value as string)?.Trim(), "SI", StringComparison.OrdinalIgnoreCase);
+
+        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
+            Binding.DoNothing;
+    }
+
     public partial class SeguimientoOrdenes : Window
     {
         List<Ordenes> ListaOrdenes;
@@ -153,6 +163,7 @@ namespace ImpresosAlvarez
             {
                 FichaLona.Visibility=Visibility.Collapsed;
                 FichaNormal.Visibility=Visibility.Visible;
+                DatosLona.DataContext = null;
                 CargarHistorial();
                 return;
             }
@@ -163,9 +174,9 @@ namespace ImpresosAlvarez
                 using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
                 {
                     Cliente = dbContext.Clientes.Where(C => C.id_cliente == OrdenElegida.id_cliente).First().nombre;
+                    MostrarFichaLona(OrdenElegida, Cliente, dbContext);
                 }
 
-                MostrarFichaLona(OrdenElegida,Cliente);
                 tbNombreCliente.Text = Cliente;
                 tbTrabajo.Text = OrdenElegida.nombre_trabajo;
                 tbFechaSolicito.Text = OrdenElegida.fecha_solicita;
@@ -278,37 +289,20 @@ namespace ImpresosAlvarez
             }            
         }
 
-        private void MostrarFichaLona(Ordenes orden,string cliente)
+        private void MostrarFichaLona(Ordenes orden, string cliente, ImpresosBDEntities db)
         {
             bool lona=FlujoDisenoPruebas.EsLona(orden);
             FichaNormal.Visibility=lona?Visibility.Collapsed:Visibility.Visible;
             FichaLona.Visibility=lona?Visibility.Visible:Visibility.Collapsed;
+            DatosLona.DataContext = lona ? orden : null;
             if(!lona)return;
-            DatosLona.Children.Clear();
-            void Bloque(string nombre,string valor)
-            {
-                DatosLona.Children.Add(new TextBlock{Text=nombre,FontWeight=FontWeights.Bold,
-                    Foreground=System.Windows.Media.Brushes.MidnightBlue,Margin=new Thickness(0,7,0,2)});
-                DatosLona.Children.Add(new TextBlock{Text=valor??"",TextWrapping=TextWrapping.Wrap,FontSize=15});
-            }
-            string Lista(params string[] valores)=>string.Join(" · ",valores.Where(x=>!string.IsNullOrWhiteSpace(x)));
-            string Si(string marca,string texto)=>string.Equals(marca?.Trim(),"SI",StringComparison.OrdinalIgnoreCase)?texto:null;
-            Bloque("LONA/VINIL · #"+orden.numero,orden.nombre_trabajo);
-            Bloque("Cliente y datos de recepción",Lista(cliente,orden.fecha_solicita,orden.hora_solicita,orden.quien_recibio));
-            Bloque("Cantidad / medio de recepción / correo de la orden",
-                Lista(orden.cantidad?.ToString(),orden.envio_a,FlujoDisenoPruebas.CorreoDeOrden(orden.id_orden)));
-            Bloque("Lona · medida, material e impresión",Lista(orden.lona_medida,Si(orden.lona_normal,"Normal"),
-                Si(orden.lona_traslucida,"Traslúcida"),Si(orden.lona_impresion_uv,"UV"),Si(orden.lona_impresion_ecosolvente,"Ecosolvente")));
-            Bloque("Acabados de lona",Lista(Si(orden.lona_acabado_byo,"B Y O"),Si(orden.lona_acabado_bastilla,"Bastilla"),
-                Si(orden.lona_acabado_sobrante,"Con sobrante"),Si(orden.lona_acabado_bolsa,"Con bolsa"),
-                orden.lona_acabado_otro,orden.lona_acabado_observaciones));
-            Bloque("Vinil · medida, tipo e impresión",Lista(orden.vinil_medida,Si(orden.vinil_tipo_brillante,"Brillante"),Si(orden.vinil_tipo_mate,"Mate"),
-                Si(orden.vinil_impresion_uv,"UV"),Si(orden.vinil_impresion_ecosolvente,"Ecosolvente"),Si(orden.vinil_econo,"Econo"),
-                Si(orden.vinil_ecogris,"Eco gris"),Si(orden.vinil_alta,"Alta adherencia"),Si(orden.vinil_micro,"Microperforado"),
-                Si(orden.vinil_trans,"Trans"),Si(orden.vinil_est_blanco,"Est. blanco"),Si(orden.vinil_est_trans,"Est. trans"),
-                Si(orden.vinil_reflejante,"Reflejante"),orden.vinil_observaciones));
-            Bloque("Otro material",orden.otro_material);
-            Bloque("Especificaciones",orden.especificaciones);
+            ClienteLona.Text = cliente ?? "";
+            CorreoLona.Text = FlujoDisenoPruebas.CorreoDeOrden(orden.id_orden) ?? "";
+            EntregaLona.Text = db.Bitacora.AsNoTracking()
+                .Where(b => b.id_orden == orden.id_orden && b.fecha_entrega != null && b.fecha_entrega.Trim() != "")
+                .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault() ?? "";
+            ImportesLona.Visibility = CurrentUser?.tipo == "ADMIN" || CurrentUser?.tipo == "RECEPCION"
+                ? Visibility.Visible : Visibility.Collapsed;
             FichaLona.ScrollToTop();
         }
 
