@@ -63,7 +63,7 @@ namespace ImpresosAlvarez
             const string prefijo = "[PRUEBA] ";
             string trabajo = Anterior.nombre_trabajo ?? "";
             if (EntornoAprobado.Desarrollo && trabajo.StartsWith(prefijo, StringComparison.Ordinal)) trabajo = trabajo.Substring(prefijo.Length);
-            bool lona = Anterior.tipo_orden == "LONA/VINIL";
+            bool lona = FlujoDisenoPruebas.EsLona(Anterior);
             _Parent.cbTipoOrden.SelectedIndex = lona ? 1 : 0;
             if (lona)
             {
@@ -77,7 +77,9 @@ namespace ImpresosAlvarez
                 _Parent.tbOrdenAnterior.Text = Anterior.numero.ToString();
                 _Parent.dtpFechaNegativo.Text = Anterior.fecha_solicita;
                 _Parent.tbLonaMedida.Text = Anterior.lona_medida;
+                _Parent.tbLonaAcabadoOtro.Text = Anterior.lona_acabado_otro;
                 _Parent.tbLonaObservaciones.Text = Anterior.lona_acabado_observaciones;
+                _Parent.tbNotasRecepcion.Text = Anterior.notas_recepcion;
                 _Parent.tbVinilMedida.Text = Anterior.vinil_medida;
                 _Parent.tbVinilObservaciones.Text = Anterior.vinil_observaciones;
                 _Parent.tbOtroMaterial.Text = Anterior.otro_material;

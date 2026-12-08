@@ -283,6 +283,8 @@ namespace ImpresosAlvarez
         }
 
         private bool Encargado => (Owner as MainWindow)?.CurrentUser?.tipo=="ADMIN";
+        private bool GestionaAsignaciones => Encargado ||
+            ((Owner as MainWindow)?.CurrentUser?.tipo=="DISEÑO" && actorActual!=null);
 
         private bool PuedeEnviar =>
             seleccion?.Departamento == "DISEÑO" && (!seleccion.Operativa ||
@@ -295,10 +297,10 @@ namespace ImpresosAlvarez
             if (Asignar == null || Desasignar == null || Motivo == null || EnviarSiguiente == null || MaterialesFolio == null) return;
             bool activa = !supervision && !completa && !operando && seleccion?.Operativa == true && seleccion.Departamento == "DISEÑO";
             string estado = seleccion?.Estado;
-            Asignado.IsEnabled = !supervision && Encargado;
+            Asignado.IsEnabled = !supervision && GestionaAsignaciones;
             bool incorporar = !supervision && !completa && !operando && seleccion != null && PendienteDeIncorporar(seleccion);
-            Asignar.IsEnabled = ((activa && estado == "Pendiente") || incorporar) && (Encargado ? Asignado.SelectedItem != null : Asignado.Items.Contains(Actor));
-            bool cambiar = activa && Encargado && (estado == "Asignada" || estado == "En proceso");
+            Asignar.IsEnabled = ((activa && estado == "Pendiente") || incorporar) && GestionaAsignaciones && Asignado.SelectedItem != null;
+            bool cambiar = activa && GestionaAsignaciones && (estado == "Asignada" || estado == "En proceso");
             Reasignar.IsEnabled = cambiar && Asignado.SelectedItem is string nuevo && nuevo != seleccion.Responsable;
             Desasignar.IsEnabled = cambiar;
             Motivo.IsEnabled = cambiar;
@@ -335,8 +337,8 @@ namespace ImpresosAlvarez
             if (supervision || completa || operando || seleccion == null) return;
             var orden = seleccion;
             string accion = (string)((Button)sender).Tag;
-            string actor = Actor;
-            string nuevo = accion == "Asignar" && !Encargado ? actor : Asignado.SelectedItem as string;
+            if (!GestionaAsignaciones) return;
+            string nuevo = Asignado.SelectedItem as string;
             string motivo = Motivo.Text.Trim();
             if ((accion == "Reasignar" || accion == "Desasignar") && motivo == "")
             {

@@ -241,7 +241,8 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
             if((requiereMotivo && motivo.Length==0) || motivo.Length>200)
                 throw new InvalidOperationException("Indica un motivo de hasta 200 caracteres.");
             if(accion=="Enviar" ? usuario.tipo!="RECEPCION" && !encargado :
-                asigna ? candidato==null || (!encargado && (accion!="Asignar" || candidato.Id!=disenador?.Id)) :
+                asigna ? candidato==null || (!encargado && disenador==null) :
+                accion=="Desasignar" ? !encargado && disenador==null :
                 requiereMotivo ? !encargado : disenador==null)
                 throw new InvalidOperationException("El perfil no tiene permiso para esta operación.");
 
@@ -355,7 +356,7 @@ SELECT COUNT(*) FROM @cambiadas;";
             }
         }
 
-        internal static byte[] IncorporarAlAsignar(SqlConnection conexion, SqlTransaction tx, int id, string etapa, int actor)
+        internal static byte[] IncorporarAlAsignar(SqlConnection conexion, SqlTransaction tx, int id, string etapa, int actor, bool sesionCompartida = false)
         {
             using (var cmd = conexion.CreateCommand())
             {
@@ -363,11 +364,13 @@ SELECT COUNT(*) FROM @cambiadas;";
                 cmd.Parameters.Add("@id", SqlDbType.Int).Value = id;
                 cmd.Parameters.Add("@etapa", SqlDbType.NVarChar, 12).Value = etapa;
                 cmd.Parameters.Add("@actor", SqlDbType.Int).Value = actor;
+                cmd.Parameters.Add("@sesionCompartida", SqlDbType.Bit).Value = sesionCompartida;
                 cmd.CommandText = @"
 DECLARE @area nvarchar(12), @bitacora int, @nombre nvarchar(80);
 SELECT @area=CASE WHEN UPPER(LTRIM(RTRIM(tipo_orden)))=N'LONA/VINIL' THEN N'Plotter' ELSE N'Diseño' END
 FROM dbo.Ordenes WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND estado=@etapa;
-SELECT @nombre=nombre FROM dbo.Usuarios WITH(HOLDLOCK) WHERE id_usuario=@actor AND estado=N'ACTIVO';
+SELECT @nombre=nombre FROM dbo.Usuarios WITH(HOLDLOCK) WHERE id_usuario=@actor AND
+ (estado=N'ACTIVO' OR (@sesionCompartida=1 AND @etapa=N'IMPRESION' AND tipo=N'SESION AREA' AND estado=N'INACTIVO'));
 IF @area IS NULL OR @nombre IS NULL OR NOT (@etapa IN(N'DISEÑO',N'IMPRESION'))
  OR EXISTS(SELECT 1 FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id)
  THROW 51031,N'El folio ya no está activo o el colaborador no tiene acceso vigente.',1;

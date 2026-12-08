@@ -18,8 +18,9 @@ namespace ImpresosAlvarez
         private string NombreArea => EsMili ? "Mili" : "Impresión";
         private readonly DispatcherTimer refresco = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         private List<TrabajoTaller> trabajos = new List<TrabajoTaller>();
-        private Usuarios sesion, actor;
+        private Usuarios actor;
         private TrabajoTaller Elegida => dgTrabajos.SelectedItem as TrabajoTaller;
+        private int? ResponsableElegido => (Responsable.SelectedItem as ProduccionDesarrollo.Persona)?.Id;
 
         public TrabajosImpresion()
         {
@@ -30,14 +31,14 @@ namespace ImpresosAlvarez
 
         internal TrabajosImpresion(Usuarios usuario, string area = "IMPRESION") : this()
         {
-            sesion = actor = usuario;
+            actor = usuario;
             Area = area;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            if (sesion == null) sesion = actor = (Owner as MainWindow)?.CurrentUser;
-            if (!ProduccionDesarrollo.PuedeOperar(sesion, Area) || !AccesosAreaDesarrollo.Vigente(sesion)) { Close(); return; }
+            if (actor == null) actor = (Owner as MainWindow)?.CurrentUser;
+            if (!AutoridadVigente) { Close(); return; }
             ActualizarPersonal();
             if (EsMili)
             {
@@ -46,17 +47,7 @@ namespace ImpresosAlvarez
                 ProcesoMili.ItemsSource = ProduccionDesarrollo.ProcesosMili;
                 Maquina.Visibility = Visibility.Collapsed;
             }
-            if (sesion.AreaAutenticada == "IMPRESION")
-            {
-                Operador.SelectedValue = actor.id_usuario;
-            }
-            else
-            {
-                Operador.ItemsSource = new[]{ new AccesosAreaDesarrollo.Persona { Id=actor.id_usuario, Nombre=actor.nombre } };
-                Operador.SelectedIndex = 0;
-                Operador.IsEnabled = false;
-            }
-            MostrarOperador();
+            Title = "Trabajos en " + NombreArea + EntornoAprobado.EtiquetaPruebas;
             FlujoDisenoPruebas.OrdenesActualizadas += Cambiaron;
             refresco.Start();
             CargarOrdenes();
@@ -73,23 +64,6 @@ namespace ImpresosAlvarez
         private void btnCancelar_Click(object sender, RoutedEventArgs e) => Close();
         private void btnMostrarTodas_Click(object sender, RoutedEventArgs e) { tbBuscar.Clear(); CargarOrdenes(); tbBuscar.Focus(); }
 
-        private void Operador_Cambio(object sender, SelectionChangedEventArgs e)
-        {
-            if (sesion?.AreaAutenticada == "IMPRESION" && Operador.SelectedValue is int id)
-            {
-                var elegido = AccesosAreaDesarrollo.ElegirEnArea(sesion, id);
-                if (elegido != null) actor = elegido;
-            }
-            MostrarOperador();
-            Botones();
-        }
-
-        private void MostrarOperador()
-        {
-            if (actor != null) Title = "Trabajos en " + NombreArea + " · Colaborador activo: " + actor.nombre +
-                (EntornoAprobado.EsAislado ? " · ENTORNO DE PRUEBAS" : "");
-        }
-
         private void ActualizarPersonal()
         {
             var actuales=ProduccionDesarrollo.Personal(Area);
@@ -98,11 +72,6 @@ namespace ImpresosAlvarez
             var encargado=Responsable.SelectedValue;
             Responsable.ItemsSource=actuales;
             if(encargado!=null)Responsable.SelectedValue=encargado;
-            if(sesion?.AreaAutenticada=="IMPRESION")
-            {
-                Operador.ItemsSource=actuales;
-                Operador.SelectedValue=actor.id_usuario;
-            }
         }
 
         public void CargarOrdenes()
@@ -160,7 +129,6 @@ namespace ImpresosAlvarez
             catch(Exception) { Aviso.Text="No se pudo consultar el historial del folio."; }
         }
 
-        private bool Encargado => actor?.tipo=="ADMIN" || ProduccionDesarrollo.EsJefe(actor);
         private bool AutoridadVigente => (EsMili ? ProduccionDesarrollo.PuedeOperarMili(actor) : ProduccionDesarrollo.PuedeOperar(actor,Area)) &&
             AccesosAreaDesarrollo.Vigente(actor);
 
@@ -168,22 +136,17 @@ namespace ImpresosAlvarez
         {
             if(btnEnviar==null||btnAsignar==null)return;
             var p=Elegida?.Operacion;
-            bool propio=p?.ResponsableId!=null && p.ResponsableId==actor?.id_usuario;
             bool operativo=p?.Version!=null;
             bool sinCerrar=operativo&&!p.Fin.HasValue;
             bool asignado=p?.ResponsableId.HasValue==true;
-            Responsable.IsEnabled=Encargado;
-            Responsable.ToolTip = Encargado ? "Selecciona al responsable del folio." :
-                "Para asignar a otro colaborador, entra con Administración o Jefatura de Producción.";
-            ToolTipService.SetShowOnDisabled(Responsable, true);
+            Responsable.IsEnabled=actor!=null;
+            Responsable.ToolTip = "Selecciona al responsable del folio.";
             bool incorporar = p != null && !operativo && p.Etapa == Area;
-            bool puedeTomar = actor != null && Responsable.Items.OfType<ProduccionDesarrollo.Persona>().Any(persona => persona.Id == actor.id_usuario);
-            btnAsignar.IsEnabled=(sinCerrar || incorporar)&&!asignado&&(Encargado?Responsable.SelectedValue is int:puedeTomar);
-            btnAsignar.Content=Encargado?"Asignar":"Tomar";
-            btnDesasignar.IsEnabled=sinCerrar&&asignado&&Encargado;
-            btnReasignar.IsEnabled=sinCerrar&&asignado&&Encargado&&Responsable.SelectedValue is int destino&&destino!=p.ResponsableId;
+            btnAsignar.IsEnabled=(sinCerrar || incorporar)&&!asignado&&ResponsableElegido.HasValue;
+            btnDesasignar.IsEnabled=sinCerrar&&asignado;
+            btnReasignar.IsEnabled=sinCerrar&&asignado&&ResponsableElegido.HasValue&&ResponsableElegido!=p.ResponsableId;
             // Mantener los botones accesibles para explicar por qué una acción está bloqueada.
-            btnIniciar.ToolTip = "Inicia el trabajo con el colaborador activo.";
+            btnIniciar.ToolTip = "Inicia el trabajo con el responsable del folio.";
             btnTerminar.ToolTip = "Registra el fin del trabajo en el folio.";
             btnMateriales.ToolTip = "Abre el registro de materiales del folio.";
             btnEnviar.ToolTip = "Confirma el destino autorizado en Seguimiento.";
@@ -198,7 +161,7 @@ namespace ImpresosAlvarez
             }
             if (!AutoridadVigente)
             {
-                Aviso.Text = "El colaborador activo no tiene permiso vigente en Impresión.";
+                Aviso.Text = "La sesión no tiene permiso vigente en " + NombreArea + ".";
                 return false;
             }
             return true;
@@ -217,16 +180,13 @@ namespace ImpresosAlvarez
                 case "Iniciar":
                     if (fin) return "El trabajo ya finalizó. Usa Enviar al siguiente proceso.";
                     if (inicio) return "El trabajo ya está iniciado.";
-                    if (!responsable.HasValue && actor.tipo=="ADMIN") return "Asigna primero el folio a un impresor.";
+                    if (!responsable.HasValue) return "Asigna primero un responsable al folio.";
                     break;
                 case "Terminar":
                     if (fin) return "El trabajo ya finalizó. Usa Enviar al siguiente proceso.";
                     if (!inicio) return "Primero pulsa Iniciar trabajo.";
                     break;
             }
-            if (responsable.HasValue && responsable!=actor.id_usuario && !Encargado)
-                return "El trabajo pertenece a " + (string.IsNullOrWhiteSpace(p.Responsable)?"otro colaborador":p.Responsable) +
-                    ". Selecciónalo como colaborador activo o solicita una reasignación.";
             return null;
         }
 
@@ -242,7 +202,7 @@ namespace ImpresosAlvarez
         private void Asignacion_Click(object sender,RoutedEventArgs e)
         {
             string accion=(string)((Button)sender).Tag;
-            Ejecutar(accion=="Asignar"&&!Encargado?"Tomar":accion);
+            if (ValidarFolio()) Ejecutar(accion);
         }
 
         private void Ejecutar(string accion)
@@ -251,7 +211,7 @@ namespace ImpresosAlvarez
             if(fila==null || (fila.Version==null && accion!="Asignar" && accion!="Tomar") || !AutoridadVigente)return;
             try
             {
-                if(!ProduccionDesarrollo.Cambiar(fila,Area,actor,accion,Responsable.SelectedValue as int?,Motivo.Text,Maquina.Text,ProcesoMili.SelectedItem as string))
+                if(!ProduccionDesarrollo.Cambiar(fila,Area,actor,accion,ResponsableElegido,Motivo.Text,Maquina.Text,ProcesoMili.SelectedItem as string))
                 { Aviso.Text="El folio cambió de estado o responsable. Actualiza y vuelve a seleccionar."; CargarOrdenes(); return; }
                 Aviso.Text="#" + fila.Folio + (accion=="Iniciar"?" · Trabajo en proceso.":accion=="Terminar"?" · Finalizado en " + NombreArea + ". Ya puedes enviarlo.":" · " + accion + " registrada.");
                 Motivo.Clear();
@@ -293,18 +253,17 @@ namespace ImpresosAlvarez
                     if (terminar)
                     {
                         if(reg==null || string.IsNullOrWhiteSpace(reg.fecha_inicio) || !string.IsNullOrWhiteSpace(reg.fecha_fin) ||
-                            (!Encargado && reg.id_usuario!=actor.id_usuario))
+                            reg.id_usuario!=Elegida.Anterior?.id_usuario)
                         { Aviso.Text="El responsable o el estado del folio cambió. Actualiza la lista."; return; }
                         reg.fecha_fin=ahora.ToShortDateString();reg.hora_fin=ahora.ToString("HH:mm:ss");
                     }
                     else
                     {
-                        if(reg!=null && (!string.IsNullOrWhiteSpace(reg.fecha_inicio) || !string.IsNullOrWhiteSpace(reg.fecha_fin) || (!Encargado && reg.id_usuario!=actor.id_usuario)))
+                        if(reg!=null && (!string.IsNullOrWhiteSpace(reg.fecha_inicio) || !string.IsNullOrWhiteSpace(reg.fecha_fin) || reg.id_usuario!=Elegida.Anterior?.id_usuario))
                         { Aviso.Text="El folio ya tiene un registro de Impresión. Actualiza la lista."; return; }
                         if(reg==null)
                         {
-                            reg=new Impresion{id_orden=id,id_usuario=actor.id_usuario,fecha_fin="",hora_fin="",notas=""};
-                            db.Impresion.Add(reg);
+                            throw new InvalidOperationException("Asigna un responsable antes de iniciar.");
                         }
                         reg.fecha_inicio=ahora.ToShortDateString();reg.hora_inicio=ahora.ToString("HH:mm:ss");
                         db.Ordenes.Single(x=>x.id_orden==id).inicio_impresion=ahora.ToString("yyyy-MM-dd");
@@ -312,7 +271,7 @@ namespace ImpresosAlvarez
                     db.SaveChanges();
                     tx.Commit();
                 }
-                Aviso.Text=terminar?"Trabajo finalizado. Ya puedes enviarlo.":"Trabajo iniciado por "+actor.nombre+".";
+                Aviso.Text=terminar?"Trabajo finalizado. Ya puedes enviarlo.":"Trabajo iniciado.";
                 CargarOrdenes();
                 FlujoDisenoPruebas.NotificarCambio();
             }
