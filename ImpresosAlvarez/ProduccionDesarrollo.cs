@@ -17,7 +17,7 @@ namespace ImpresosAlvarez
             (u.tipo=="ADMIN" || u.tipo==(area==Mili?"IMPRESION":area) || ((EsJefe(u) || u.tipo=="TALLER") && (area=="IMPRESION" || area==Mili || area=="TERMINADO")));
 
         internal static bool PuedeOperarMili(Usuarios u) => PuedeOperar(u, Mili) &&
-            (u.tipo == "ADMIN" || EsJefe(u) || Personal(Mili).Any(p => p.Id == u.id_usuario));
+            (u.tipo == "ADMIN" || EsJefe(u) || AccesosAreaDesarrollo.EsSesionCompartida(u) || Personal(Mili).Any(p => p.Id == u.id_usuario));
 
         internal static bool PuedeTransferir(Usuarios u, string origen) => u != null &&
             (u.tipo == "ADMIN" || u.tipo == "RECEPCION" ||
@@ -99,8 +99,10 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
             if (area == Mili && !PuedeOperarMili(actor))
                 throw new InvalidOperationException("El colaborador no está autorizado para operar Mili.");
             bool encargado = EsJefe(actor) || actor.tipo == "ADMIN";
-            if ((accion == "Asignar" || accion == "Desasignar" || accion == "Reasignar" || accion == "Corregir") && !encargado)
-                throw new InvalidOperationException("La corrección de asignación requiere Jefatura de Producción o Administración.");
+            bool etapaImpresion = area == "IMPRESION" || area == Mili;
+            if (!encargado && (accion == "Corregir" ||
+                (!etapaImpresion && (accion == "Asignar" || accion == "Desasignar" || accion == "Reasignar"))))
+                throw new InvalidOperationException("La corrección requiere Jefatura de Producción o Administración.");
             if (accion == "Tomar") nuevo = actor.id_usuario;
             if ((accion == "Desasignar" || accion == "Reasignar" || accion == "Corregir") && string.IsNullOrWhiteSpace(detalle))
                 throw new InvalidOperationException("Escribe el motivo de la corrección.");
@@ -108,10 +110,9 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                 !Personal(area).Exists(p => p.Id == nuevo))
                 throw new InvalidOperationException("Selecciona un colaborador autorizado para esta área.");
 
-            bool etapaImpresion = area == "IMPRESION" || area == Mili;
             if (area == Mili && accion == "Iniciar" && !ProcesosMili.Contains(proceso))
                 throw new InvalidOperationException("Selecciona el tipo de proceso de Mili.");
-            bool operarAsignada = etapaImpresion && encargado;
+            bool operarAsignada = etapaImpresion;
             bool iniciarLibre = etapaImpresion && accion == "Iniciar" && actor.tipo != "ADMIN" &&
                 Personal(area).Any(p => p.Id == actor.id_usuario);
             string condicion, cambio;
@@ -149,7 +150,8 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                     cmd.Transaction=tx;
                     cmd.Parameters.Add("@id",SqlDbType.Int).Value=fila.Id;
                     cmd.Parameters.Add("@area",SqlDbType.NVarChar,12).Value=area;
-                    var version = incorporar ? FlujoDisenoPruebas.IncorporarAlAsignar(c, tx, fila.Id, area, actor.id_usuario) : fila.Version;
+                    var version = incorporar ? FlujoDisenoPruebas.IncorporarAlAsignar(c, tx, fila.Id, area, actor.id_usuario,
+                        AccesosAreaDesarrollo.EsSesionCompartida(actor)) : fila.Version;
                     cmd.Parameters.Add("@version",SqlDbType.Binary,8).Value=version;
                     cmd.Parameters.Add("@operarAsignada",SqlDbType.Bit).Value=operarAsignada;
                     cmd.Parameters.Add("@iniciarLibre",SqlDbType.Bit).Value=iniciarLibre;
@@ -196,6 +198,60 @@ WHERE e.id_orden=@id AND e.area=@area ORDER BY e.id_evento DESC;",c))
                         +(r.IsDBNull(5)?"":" · "+Texto(r,5)));
             }
             return lista;
+        }
+
+        internal static List<TiempoResponsable> TiemposTaller(DateTime dia)
+        {
+            var resultados = new List<TiempoResponsable>();
+            using (var c = Conexion())
+            using (var cmd = new SqlCommand($@"
+;WITH etapas AS (
+ SELECT p.id_orden,p.area,p.id_responsable,p.inicio_utc,p.fin_utc
+ FROM dbo.TrabajoProduccionPruebas p
+ JOIN dbo.Ordenes o ON o.id_orden=p.id_orden
+ WHERE p.area IN(N'IMPRESION',N'MILI') AND p.fin_utc>=@desde AND p.fin_utc<@hasta
+ AND p.inicio_utc IS NOT NULL AND p.fin_utc>=p.inicio_utc
+ AND NOT EXISTS(SELECT 1 FROM dbo.CancelacionOrden x WHERE x.id_orden=o.id_orden)
+), reasignaciones AS (
+ SELECT p.id_orden,p.area,e.id_evento,e.id_anterior,e.id_nuevo,e.instante_utc
+ FROM etapas p JOIN dbo.EventosProduccionPruebas e ON e.id_orden=p.id_orden AND e.area=p.area
+ WHERE e.accion IN(N'Asignar',N'Tomar',N'Reasignar',N'Desasignar')
+ AND e.instante_utc>=p.inicio_utc AND e.instante_utc<=p.fin_utc
+ AND e.id_evento>ISNULL((SELECT MAX(i.id_evento) FROM dbo.EventosProduccionPruebas i
+  WHERE i.id_orden=p.id_orden AND i.area=p.area AND i.accion=N'Iniciar' AND i.instante_utc<=p.fin_utc),0)
+), tramos AS (
+ SELECT p.area,CASE WHEN primer.id_evento IS NULL THEN p.id_responsable ELSE primer.id_anterior END AS id_usuario,
+ p.inicio_utc AS inicio,COALESCE(primer.instante_utc,p.fin_utc) AS fin
+ FROM etapas p OUTER APPLY(SELECT TOP(1) e.id_evento,e.id_anterior,e.instante_utc
+  FROM reasignaciones e WHERE e.id_orden=p.id_orden AND e.area=p.area ORDER BY e.id_evento) primer
+ UNION ALL
+ SELECT p.area,e.id_nuevo,e.instante_utc,COALESCE(siguiente.instante_utc,p.fin_utc)
+ FROM etapas p JOIN reasignaciones e ON e.id_orden=p.id_orden AND e.area=p.area
+ OUTER APPLY(SELECT TOP(1) r.instante_utc FROM reasignaciones r
+  WHERE r.id_orden=e.id_orden AND r.area=e.area AND r.id_evento>e.id_evento ORDER BY r.id_evento) siguiente
+)
+SELECT t.area,COALESCE(a.alias,u.nombre),SUM(CONVERT(bigint,DATEDIFF(second,t.inicio,t.fin)))
+FROM tramos t JOIN dbo.Usuarios u ON u.id_usuario=t.id_usuario
+LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias()} a ON a.id_usuario=t.id_usuario
+WHERE t.fin>t.inicio AND u.tipo<>N'SESION AREA'
+GROUP BY t.area,COALESCE(a.alias,u.nombre);", c))
+            {
+                cmd.Parameters.Add("@desde", SqlDbType.DateTime2).Value = dia.Date.ToUniversalTime();
+                cmd.Parameters.Add("@hasta", SqlDbType.DateTime2).Value = dia.Date.AddDays(1).ToUniversalTime();
+                c.Open();
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                        resultados.Add(new TiempoResponsable { Area = r.GetString(0), Nombre = r.GetString(1),
+                            Minutos = r.GetInt64(2) / 60.0 });
+            }
+            return resultados;
+        }
+
+        internal sealed class TiempoResponsable
+        {
+            internal string Area { get; set; }
+            internal string Nombre { get; set; }
+            internal double Minutos { get; set; }
         }
 
         internal static List<Acabado> Acabados(int id)

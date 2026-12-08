@@ -141,8 +141,8 @@ AND NOT EXISTS(SELECT 1 FROM dbo.ColaboradorOperativo WITH(UPDLOCK,HOLDLOCK) WHE
         internal static void CambiarClave(Usuarios actor,string area,string clave)
         {
             ExigirAdmin(actor);
-            if(!AccesosAreaDesarrollo.Areas.Contains(area) || (clave??"").Length<8 || clave.Length>120 || clave.Trim()!=clave)
-                throw new InvalidOperationException("Usa una clave de 8 a 120 caracteres sin espacios al inicio ni al final.");
+            if(!AccesosAreaDesarrollo.Areas.Contains(area) || string.IsNullOrWhiteSpace(clave) || clave.Length>120 || clave.Trim()!=clave)
+                throw new InvalidOperationException("Escribe la clave del área, sin espacios al inicio ni al final y con un máximo de 120 caracteres.");
             string huella=AccesosAreaDesarrollo.Huella(clave);
             using(var c=EntornoAprobado.Conexion())
             using(var q=new SqlCommand(@"

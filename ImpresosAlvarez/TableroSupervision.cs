@@ -288,6 +288,7 @@ WHERE o.estado=@p0 AND NOT EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas w W
             }
             if (area == "IMPRESION")
             {
+                datos.TiemposTaller = ProduccionDesarrollo.TiemposTaller(DateTime.Today);
                 foreach (var fila in ProduccionDesarrollo.Consultar("MILI"))
                 {
                     var trabajo = new Trabajo { Id = fila.Id, Folio = fila.Folio, Nombre = fila.Trabajo, Cliente = fila.Cliente,
@@ -473,7 +474,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             Plazos(activas);
             Indicador("Terminados hoy",datos.Cerradas.Select(o=>o.Id).Distinct().Count(),"#CCF3DB","✓");
             Indicador("Listos para enviar",listas.Count,"#E4D8FF","➜");
-            var colaboradores=datos.Personal.Concat(activas.Select(o=>o.Responsable))
+            var colaboradores=datos.Personal.Concat(activas.Select(o=>o.Responsable)).Concat(datos.TiemposTaller.Select(t=>t.Nombre))
                 .Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             bool tieneJefe=!string.IsNullOrWhiteSpace(datos.Supervisor);
             var taller=colaboradores.Where(n=>!Igual(n,datos.Supervisor)).ToList();
@@ -499,9 +500,13 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
                 Ordenar(mili),2,3,3,2,"#146751",compacta:true);
             Barras("▤  Productividad por colaborador",colaboradores.Select(n=>{
                 var cerradas=datos.Cerradas.Where(o=>Igual(n,o.Responsable)).ToList();
+                var tiempos=datos.TiemposTaller.Where(t=>Igual(n,t.Nombre)).ToList();
+                double impresion=tiempos.Where(t=>t.Area=="IMPRESION").Sum(t=>t.Minutos);
+                double minutosMili=tiempos.Where(t=>t.Area=="MILI").Sum(t=>t.Minutos);
                 int carga=CountActivas(activas,n);
-                return (n,(decimal)carga,(decimal)activas.Count,n+": "+cerradas.Count(o=>o.Origen!="Mili")+" impresión · "+
-                    cerradas.Count(o=>o.Origen=="Mili")+" Mili · "+carga+" activos");
+                return (n,(decimal)carga,(decimal)activas.Count,n+": "+cerradas.Count(o=>o.Origen!="Mili")+" impresión ("+
+                    impresion.ToString("0.#")+" min) · "+cerradas.Count(o=>o.Origen=="Mili")+" Mili ("+
+                    minutosMili.ToString("0.#")+" min) · "+carga+" activos");
             }),2,6,4,3);
             Alertas("!  Prioridades del taller",alertas,3,0,10);
         }
@@ -826,6 +831,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
         }
         private sealed class Datos
         {
+            internal List<ProduccionDesarrollo.TiempoResponsable> TiemposTaller = new List<ProduccionDesarrollo.TiempoResponsable>();
             internal readonly List<Trabajo> Activas=new List<Trabajo>(), Cerradas=new List<Trabajo>();
             internal List<RecepcionFila> Recepcion;
             internal List<ConteoPersona> FacturasPorPersona, EntregasPorPersona;

@@ -13,6 +13,9 @@ using System.Windows.Shapes;
 using System.Text.RegularExpressions;
 using ImpresosAlvarez.Entity;
 using System.Data.Entity;
+using System.Data.Entity.Validation;
+using System.Data.Entity.Core.Metadata.Edm;
+using System.Data.Entity.Infrastructure;
 using iText.Layout;
 using iText.Kernel.Pdf;
 using iText.Kernel.Geom;
@@ -230,7 +233,11 @@ namespace ImpresosAlvarez
                         nuevaOrden.inicio_diseno = "";
 
                         /*ORDEN NORMAL*/
-                        nuevaOrden.nombre_trabajo = (EntornoAprobado.Desarrollo?"[PRUEBA] ":"") + trabajo.Text.Trim();
+                        const string prefijoPrueba = "[PRUEBA] ";
+                        string nombreTrabajo = trabajo.Text.Trim();
+                        nuevaOrden.nombre_trabajo = EntornoAprobado.Desarrollo && nombreTrabajo.Length <= 50 - prefijoPrueba.Length &&
+                            !nombreTrabajo.StartsWith(prefijoPrueba, StringComparison.Ordinal)
+                            ? prefijoPrueba + nombreTrabajo : nombreTrabajo;
                         nuevaOrden.cantidad = cantidadValida;
                         nuevaOrden.color_tintas = tbColorTintas.Text;
                         nuevaOrden.tipo_papel = tbTipoPapel.Text;
@@ -454,6 +461,12 @@ namespace ImpresosAlvarez
                         idGuardado = nuevaOrden.id_orden;
                         folioGuardado = numero;
                     }
+                    catch (DbEntityValidationException exc)
+                    {
+                        if (!confirmar) throw;
+                        MostrarValidacion(dbContext, exc, "Nueva orden");
+                        return null;
+                    }
                     catch (Exception exc)
                     {
                         if (!confirmar) throw;
@@ -463,6 +476,36 @@ namespace ImpresosAlvarez
                 }
             }
             return ImprimirOrdenGuardada(idGuardado,folioGuardado,confirmar);
+        }
+
+        private static void MostrarValidacion(ImpresosBDEntities db, DbEntityValidationException error, string titulo)
+        {
+            var nombres = new Dictionary<string, string>
+            {
+                ["nombre_trabajo"] = "Nombre del trabajo",
+                ["quien_recibio"] = "Recibe",
+                ["lona_medida"] = "Medida de lona",
+                ["lona_acabado_otro"] = "Otro acabado de lona",
+                ["lona_acabado_observaciones"] = "Observaciones de lona",
+                ["vinil_medida"] = "Medida de vinil",
+                ["vinil_observaciones"] = "Observaciones de vinil",
+                ["otro_material"] = "Otro material",
+                ["envio_a"] = "Medio de recepción"
+            };
+            var modelo = ((IObjectContextAdapter)db).ObjectContext.MetadataWorkspace.GetItems<EntityType>(DataSpace.CSpace);
+            var motivos = from entrada in error.EntityValidationErrors
+                          let entidad = System.Data.Entity.Core.Objects.ObjectContext.GetObjectType(entrada.Entry.Entity.GetType()).Name
+                          from campo in entrada.ValidationErrors
+                          let propiedad = modelo.FirstOrDefault(e => e.Name == entidad)?.Properties.FirstOrDefault(p => p.Name == campo.PropertyName)
+                          let limite = propiedad?.TypeUsage.Facets.FirstOrDefault(f => f.Name == "MaxLength")?.Value
+                          let valor = propiedad == null ? null : entrada.Entry.Property(campo.PropertyName).CurrentValue as string
+                          let etiqueta = nombres.TryGetValue(campo.PropertyName, out var nombre) ? nombre : campo.PropertyName.Replace('_', ' ')
+                          select (entidad == "Ordenes" ? "" : entidad + " · ") + etiqueta + " · " +
+                            (limite is int maximo && valor?.Length > maximo
+                                ? $"máximo {maximo} caracteres. Se capturaron {valor.Length}."
+                                : string.IsNullOrWhiteSpace(valor) ? "revisa el campo obligatorio." : "revisa el valor capturado.");
+            MessageBox.Show("Corrige los datos indicados y vuelve a guardar. La captura sigue abierta.\n\n" +
+                string.Join("\n", motivos.Distinct()), titulo);
         }
 
         private int ImprimirOrdenGuardada(int idGuardado,int folioGuardado,bool confirmar)
@@ -653,7 +696,12 @@ namespace ImpresosAlvarez
                         orden.tipo_maquina = cbTipoMaquina.Text;
                     }
                     folio = orden.numero;
-                    db.SaveChanges();
+                    try { db.SaveChanges(); }
+                    catch (DbEntityValidationException ex) when (confirmar)
+                    {
+                        MostrarValidacion(db, ex, "Editar orden");
+                        return null;
+                    }
                     tx.Commit();
                 }
             }

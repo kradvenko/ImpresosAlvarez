@@ -61,9 +61,15 @@ namespace ImpresosAlvarez
                 parent.CambiarSesion(usuario);
                 DialogResult = true;
             }
-            catch (Exception)
+            catch(Exception ex)
             {
-                MessageBox.Show(this, "No se pudo abrir la sesión con la base de datos.", titulo);
+                var sql=ex.GetBaseException() as System.Data.SqlClient.SqlException;
+                string mensaje="No se pudo abrir la sesión con la base de datos.";
+                if(sql?.Number==208)
+                    mensaje="La base de datos no tiene una estructura que requiere esta versión. Pide a soporte que verifique las migraciones 100 y 110 en la base activa.";
+                else if(sql?.Number==229)
+                    mensaje="La conexión del sistema no tiene permiso para leer el catálogo de accesos. Pide a soporte que revise los permisos de SQL Server.";
+                MessageBox.Show(this,mensaje,titulo);
             }
         }
 

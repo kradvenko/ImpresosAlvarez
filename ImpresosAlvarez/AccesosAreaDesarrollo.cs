@@ -81,6 +81,13 @@ ORDER BY p.nombre;",area).ToList();
             new Usuarios {id_usuario=persona.Id,nombre=persona.Nombre,tipo=Tipo(area),estado="ACTIVO",
                 AreaAutenticada=area,RevisionAcceso=revision};
 
+        private static string NombreSesionCompartida(string area) =>
+            area=="IMPRESION" ? "Sesión de Impresión y Mili" :
+            area=="TERMINADO" ? "Sesión de Terminado" : null;
+
+        internal static bool EsSesionCompartida(Usuarios actor) => actor?.RevisionAcceso.HasValue==true &&
+            NombreSesionCompartida(actor.AreaAutenticada) is string nombre && actor.nombre==nombre;
+
         internal static bool Vigente(Usuarios actor)
         {
             if(actor==null)return false;
@@ -89,6 +96,12 @@ ORDER BY p.nombre;",area).ToList();
                 if(actor.RevisionAcceso.HasValue)
                 {
                     if(actor.tipo!=Tipo(actor.AreaAutenticada))return false;
+                    if(EsSesionCompartida(actor))
+                        return db.Database.SqlQuery<int>(@"
+SELECT COUNT(*) FROM dbo.AccesoDepartamento a CROSS JOIN dbo.Usuarios u
+WHERE a.area=@p0 AND a.revision=@p1 AND a.huella IS NOT NULL
+AND u.id_usuario=@p2 AND u.nombre=@p3 AND u.tipo=N'SESION AREA' AND u.estado=N'INACTIVO';",
+                            actor.AreaAutenticada,actor.RevisionAcceso.Value,actor.id_usuario,actor.nombre).Single()==1;
                     return db.Database.SqlQuery<int>(@"
 SELECT COUNT(*) FROM dbo.AccesoDepartamento a
 JOIN dbo.ColaboradorDepartamento d ON d.area=a.area JOIN dbo.Usuarios u ON u.id_usuario=d.id_usuario
@@ -104,17 +117,19 @@ WHERE a.area=@p0 AND a.revision=@p1 AND a.huella IS NOT NULL AND u.id_usuario=@p
             }
         }
 
-        internal static Usuarios ElegirEnArea(Usuarios sesion,int id)
-        {
-            if(!Vigente(sesion))return null;
-            if(sesion.AreaAutenticada!="IMPRESION" || !sesion.RevisionAcceso.HasValue)
-                return sesion.id_usuario==id?sesion:null;
-            var persona=Personal("IMPRESION").SingleOrDefault(p=>p.Id==id);
-            return persona==null?null:CrearSesion("IMPRESION",persona,sesion.RevisionAcceso.Value);
-        }
-
         internal static Usuarios Solicitar(Window padre,string area,Guid revision)
         {
+            if(NombreSesionCompartida(area) is string nombre)
+            {
+                using(var db=new ImpresosBDEntities())
+                {
+                    var id=db.Usuarios.AsNoTracking().Where(u=>u.nombre==nombre && u.tipo=="SESION AREA" &&
+                        u.estado=="INACTIVO").Select(u=>(int?)u.id_usuario).SingleOrDefault();
+                    if(!id.HasValue)
+                        throw new InvalidOperationException("Aplica la actualización 130 para habilitar esta sesión de departamento.");
+                    return CrearSesion(area,new Persona{Id=id.Value,Nombre=nombre},revision);
+                }
+            }
             var personal=Personal(area);
             if(personal.Count==0)return null;
             if(personal.Count==1)return CrearSesion(area,personal[0],revision);
