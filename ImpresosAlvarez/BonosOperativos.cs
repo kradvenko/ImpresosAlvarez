@@ -66,7 +66,7 @@ namespace ImpresosAlvarez
             Content = marco;
             foreach (var col in new[] { ("Folio", "Folio"), ("Fecha", "Fecha"), ("Trabajo", "Trabajo"),
                 ("Cant.", "Cantidad"), ("Colaborador", "Nombre"), ("Área", "Area"), ("Actividades", "Actividades"),
-                ("Medida registrada", "Medida"), ("Minutos", "Minutos"), ("Importe orden", "Importe"),
+                ("Medida registrada", "Medida"), ("m² estimados", "MetrosCuadrados"), ("Minutos", "Minutos"), ("Importe orden", "Importe"),
                 ("Valor atribuido", "Valor"), ("Bono", "Bono"), ("Estado", "Estado") })
                 detalle.Columns.Add(new DataGridTextColumn { Header = col.Item1, Binding = new Binding(col.Item2) });
             Loaded += async (s, e) => await Consultar();
@@ -253,7 +253,7 @@ AND o.id_orden IN("));
                     var previa = datos.FirstOrDefault(x => x.Area == partida.Area && x.Persona == partida.Persona);
                     salida.Add(new Fila { Orden=partida.Orden, Folio=ejemplo.Folio, Trabajo=ejemplo.Trabajo, Fecha=ejemplo.Fecha,
                         Cantidad=ejemplo.Cantidad, Persona=partida.Persona, Nombre=partida.Nombre, Area=partida.Area,
-                        Actividades=previa?.Actividades, Medida=previa?.Medida, Minutos=previa?.Minutos,
+                        Actividades=previa?.Actividades, Medida=previa?.Medida, MetrosCuadrados=previa?.MetrosCuadrados, Minutos=previa?.Minutos,
                         Importe=partida.Importe, Valor=partida.Valor, Bono=partida.Bono, Estado=partida.Pago.HasValue?"Pagado":"Autorizado" });
                 }
             }
@@ -291,7 +291,7 @@ AND o.id_orden IN("));
                     var persona = participantes[j];
                     var t = persona.OrderByDescending(p => p.Fecha).First();
                     resultado.Add(new Fila { Orden=t.Orden, Folio=t.Folio, Trabajo=t.Descripcion, Persona=t.Persona, Nombre=t.Nombre, Area=t.Area,
-                        Fecha=t.Fecha, Cantidad=t.Cantidad, Medida=t.Medida, Minutos=persona.Max(p=>p.Minutos),
+                        Fecha=t.Fecha, Cantidad=t.Cantidad, Medida=t.Medida, MetrosCuadrados=t.MetrosCuadrados, Minutos=persona.Max(p=>p.Minutos),
                         Actividades=string.Join(" · ",persona.Select(p=>p.Actividad).Distinct()), Importe=total,
                         Valor=Cuota(valorArea,j,participantes.Length), Bono=Cuota(bonoArea,j,participantes.Length),
                         Estado=t.EstadoOrden=="ENTREGADO"?"Pendiente de validar cobro":"Estimado" });
@@ -317,6 +317,7 @@ AND o.id_orden IN("));
             public string Area { get; set; }
             public string Actividades { get; set; }
             public string Medida { get; set; }
+            public decimal? MetrosCuadrados { get; set; }
             public DateTime Fecha { get; set; }
             public int? Cantidad { get; set; }
             public int? Minutos { get; set; }

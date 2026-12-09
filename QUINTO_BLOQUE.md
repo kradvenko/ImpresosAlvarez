@@ -6,16 +6,30 @@
 - Etapa 2: rama mejoras/quinto-bloque-etapa-2, basada en ab5ff63. Esta etapa conserva el remedio fiscal 9d18a46.
 - Facturación, timbrado, PAC, complementos, correo fiscal, procedimientos fiscales y scripts 120/130 se conservan. El 140 queda excluido.
 
-| Cambios | Entrega |
+| Cambio | Resultado y comprobación |
 |---|---|
-| 1–4 | WhatsApp alfanumérico en LONA/VINIL, selección independiente de Lona/Vinil/Otro, campos de Otro y Otros de Vinil. Históricos inferidos de campos originales cuando aún carecen del detalle explícito. |
-| 5–10 | PDF carta de una página, cantidad destacada y apartados de materiales seleccionados. Conserva la ruta y nombres del generador de órdenes. Si la información no cabe con fuente legible, el sistema avisa y conserva la orden guardada. Reimpresión y reintento conservan su folio. |
-| 11–12 | Recepción y Administración pueden cancelar y reactivar con motivo. El estado anterior se restituye y los eventos se conservan. La edición habilita referencias, fecha, receptor y clasificación y verifica conflictos entre formularios abiertos. Los campos modificados se auditan. |
-| 13 | Traslado administrativo libre dentro de Seguimiento, con autorización operativa, historial de origen y destino y conservación de tiempos observados. Salir de un área administrativamente no la acredita como trabajo finalizado. |
-| 14–16 | Mili usa la ventana operativa de taller con su estado y registro separados. Diseño puede enviar a Mili sin crear una etapa de Impresión. Plotter conserva Terminado y Por entregar como destinos operativos. Terminado conserva participantes, correcciones y el registrador de la finalización. Las participaciones se dividen internamente en partes iguales. |
-| 17–19 | Prioridades por fecha comprometida. Impresión, Mili y Terminado ponen las finalizadas pendientes de envío arriba. Los tableros conservan la carga y alertas y rotan un detalle por colaborador con folio, trabajo, cantidad y actividad. La televisión no muestra importes ni bonos. |
-| 20 | Panel de Administración para valor atribuido y bonos. Usa Ordenes.total, la misma fuente que TOTAL de Seguimiento. El campo no desglosa el IVA, por lo que no se presume si lo incluye. La utilidad al 20% es una estimación. Solo se acredita evidencia registrada y se distribuyen centavos exactos. Los bonos autorizados guardan importe, tasa y distribución. |
-| 21–22 | La etapa 1 queda incorporada y separada en GitHub. Refresco operativo en segundo plano y ventanas independientes con Ctrl+M. |
+| 1. WhatsApp | Captura alfanumérica reutilizando el dato de contacto, visible en edición, Seguimiento y PDF. Probado con un contacto ficticio que combina letras y números. |
+| 2. Selección | Casillas independientes para Lona, Vinil y Otro. Desmarcar deshabilita el apartado en captura y conserva sus valores. Verificadas las siete combinaciones. |
+| 3. Otro material | Tipo de material, medida y observaciones en captura, edición, ficha y PDF. Validado como material único y combinado. |
+| 4. Otros en Vinil | Campo libre disponible en captura, edición, ficha y PDF. Validado con una orden de prueba. |
+| 5. PDF por materiales | Solo aparecen los apartados seleccionados. Las pruebas de extracción de texto compararon el contenido para las siete combinaciones. |
+| 6. Papel carta | Los siete escenarios generaron una página de 612 × 792 puntos. Un desbordamiento se informa y el folio queda guardado para reimprimir. |
+| 7. Cantidad | Campo en negrita y tamaño mayor en LONA/VINIL. Se verificó su presencia en el PDF. |
+| 8. Distribución | Conserva las dos primeras filas de LONA/VINIL y reduce la altura de sus recuadros. El botón Órdenes anteriores conserva su ubicación. El ajuste visual queda disponible para revisión en las estaciones. |
+| 9. Generación y ruta | Alta, edición y reimpresión conservaron el folio y el directorio del generador de órdenes. El reintento devolvió la orden ya guardada. |
+| 10. Compatibilidad | Se probaron NORMAL, LONA/VINIL, pedidos anteriores, reimpresión y validaciones. Los históricos sin casillas toman sus apartados de los campos originales. |
+| 11. Cancelar y reactivar | Confirmado mediante los botones con sesión de Recepción. El folio volvió a su estado previo y se conservaron los registros. |
+| 12. Editar | Se habilitaron orden anterior, receptor, tipo de diseño y fechas. Pruebas de alta y edición confirmaron la auditoría de la fecha de entrega y la reimpresión con el mismo folio. |
+| 13. Movimiento libre | El recorrido ficticio pasó por Diseño, Plotter, Impresión y Recepción, incluso desde una etapa incompleta. Se conserva el historial de traslado y los tiempos existentes. |
+| 14. Mili | Asignar, desasignar, reasignar, iniciar, finalizar y enviar probados en el flujo reutilizado. También se verificó la búsqueda por folio y la apertura de Materiales desde su botón. |
+| 15. Diseño a Mili | El recorrido llegó a Mili sin crear un registro de Impresión. Plotter conserva Terminado y Por entregar como destinos del panel operativo. |
+| 16. Terminado | Se registraron y corrigieron participantes y actividades. La división es interna y el registrador de la finalización se conserva por separado. |
+| 17. Prioridades | Se verificó que los paneles operativos ordenen por vencimiento, hoy, próximas y demás fechas, respetando el filtro. |
+| 18. Finalizadas primero | Verificado en Impresión, Mili y Terminado con dos registros finalizados con horas distintas y órdenes activas de diferentes plazos. |
+| 19. Tableros TV | Se verificaron las lecturas de las cuatro áreas, el detalle diario y F11. Las tarjetas muestran órdenes y cantidades. El detalle de TV omite importes y bonos. |
+| 20. Productividad y bonos | Se verificaron reparto y redondeo, entrega, validación de cobro, autorización, registro manual de pago y conservación de la tasa autorizada. Plotter estima m² solo con material único identificado, dimensiones válidas con unidad explícita y cantidad positiva. |
+| 21. Estabilidad | Se repitió la regresión en ADATA. Los tres paneles devolvieron el control de la interfaz en menos de 0.1 ms al iniciar la lectura. Se simularon 15 guardados simultáneos por cada familia de folios. |
+| 22. Ventanas independientes | Se verificaron dos ventanas de Nueva Orden, Ctrl+M, conservación de borradores, apertura y cierre independiente de módulos. Los accesos y la modalidad fiscal de Carlos se conservan. |
 
 ## SQL y publicación
 
@@ -38,6 +52,7 @@ Orden exacto: SQL/150_CapturaYEdicionOrdenes.sql y luego SQL/160_BonosOperativos
 - Pasaron las operaciones de asignación, desasignación, reasignación, inicio, cierre y transferencia de Mili en el flujo reutilizado, el envío directo Diseño–Mili y la finalización y corrección de participantes de Terminado.
 - Las consultas de los cuatro tableros y el detalle diario se ensayaron localmente. Se probó que el reparto de un importe de 1,000 conserve los 1,000 atribuidos y que el bono del 1% conserve los 10 exactos.
 - En una orden ficticia se completó la entrega, se confirmó el cobro, se autorizó el bono y se registró su pago manual. Cambiar la tasa no modificó el bono autorizado.
+- Se verificaron las equivalencias de Plotter entre m, cm y mm, los decimales, los datos ambiguos y las combinaciones de materiales. Se ejecutó la consulta final en la copia desechable y se comprobó que el tablero omite importes.
 - El cobro automático solo acredita una nota pagada, vinculada exclusivamente a la orden y con pagos suficientes. Los demás casos quedan pendientes de validación administrativa. El registro de pago del bono es manual y no emite un pago.
 - Se verificaron las prioridades y filtros en las tablas de Impresión, Mili y Terminado, con dos trabajos finalizados y tres plazos. Se volvió a probar la navegación, Ctrl+M y el borrador con varias ventanas. La mediana de bloqueo se mantuvo por debajo de 0.1 ms en los tres paneles. El ensayo final guardó 15 órdenes y 15 notas en tandas separadas de 4.000 y 1.881 segundos, con folios únicos, reintentos idempotentes y reversión de una operación incompleta. Queda pendiente una medición de red y hardware con las estaciones físicas y pantallas instaladas.
 - Principal de pruebas en ADATA: D:/ImpresosAlvarez_Desarrollo/Abrir Impresos Alvarez - PRUEBAS.lnk.
