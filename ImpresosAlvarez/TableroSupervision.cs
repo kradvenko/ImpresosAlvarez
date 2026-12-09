@@ -27,7 +27,7 @@ namespace ImpresosAlvarez
         private readonly DispatcherTimer marca=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         private Datos datos;
         private int pagina;
-                private bool cargando,cerrado,tv,cobrando;
+        private bool cargando,cerrado,tv,cobrando,recargaPendiente;
         private bool privado=ConfigurationManager.AppSettings["TV.RecepcionPublica"]!="false";
         private DateTime? ultimaActualizacion;
         private DateTime siguienteCobranza;
@@ -133,9 +133,10 @@ namespace ImpresosAlvarez
             Loaded+=async(s,e)=>{ActualizarReloj();marca.Start();giro.Start();consulta.Start();await Cargar();};
             Closed+=(s,e)=>{cerrado=true;marca.Stop();giro.Stop();consulta.Stop();FlujoDisenoPruebas.OrdenesActualizadas-=Cambio;};
             FlujoDisenoPruebas.OrdenesActualizadas+=Cambio;
-            consulta.Tick+=async(s,e)=>await Cargar();
+            consulta.Tick+=async(s,e)=>{if(!cargando)await Cargar();};
+            StateChanged+=async(s,e)=>{if(WindowState!=WindowState.Minimized)await Cargar();};
             marca.Tick+=(s,e)=>ActualizarReloj();
-            giro.Tick+=(s,e)=>{if(datos!=null){pagina++;Pintar();}};
+            giro.Tick+=(s,e)=>{if(datos!=null && WindowState!=WindowState.Minimized){pagina++;Pintar();}};
             PreviewKeyDown+=(s,e)=>{if(e.Key==Key.F11 || (tv && e.Key==Key.Escape)){Pantalla();e.Handled=true;}};
         }
 
@@ -154,13 +155,14 @@ namespace ImpresosAlvarez
 
         private async Task Cargar()
         {
-            if(cargando||cerrado)return;
+            if(cerrado || !IsLoaded || WindowState==WindowState.Minimized)return;
+            if(cargando){recargaPendiente=true;return;}
             cargando=true;
             try
             {
                 int seleccionado=periodo.SelectedIndex;
                 var nuevo=await Task.Run(()=>leer(area,seleccionado));
-                if(cerrado)return;
+                if(cerrado || recargaPendiente || WindowState==WindowState.Minimized)return;
                 datos=nuevo;ultimaActualizacion=DateTime.Now;alertaConexion="● EN VIVO · SQL";
                 conexion.Foreground=Color("#93E5BD");conexion.ToolTip=null;
                 Pintar();
@@ -172,7 +174,16 @@ namespace ImpresosAlvarez
                 alertaConexion=ultimaActualizacion.HasValue?"● SIN CONEXIÓN · Última lectura":"● SIN CONEXIÓN";
                 conexion.Foreground=Color("#FF9CAC");
             }
-            finally{cargando=false;ActualizarReloj();}
+            finally
+            {
+                cargando=false;
+                if(!cerrado)ActualizarReloj();
+                if(recargaPendiente)
+                {
+                    recargaPendiente=false;
+                    await Cargar();
+                }
+            }
         }
 
         private void CambiarPrivacidad(bool valor)

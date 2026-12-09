@@ -2,6 +2,7 @@ using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Data.Entity;
 
 using System.Windows.Threading;
@@ -17,6 +18,7 @@ namespace ImpresosAlvarez
     public partial class TrabajosTerminado : Window
     {
         private const string Area="TERMINADO";
+        private bool cargando, recargaPendiente, cerrada;
         private List<Trabajo> filas=new List<Trabajo>();
         private readonly DispatcherTimer refresco=new DispatcherTimer{Interval=TimeSpan.FromSeconds(20)};
         private Usuarios Actor => (Owner as MainWindow)?.CurrentUser;
@@ -27,7 +29,8 @@ namespace ImpresosAlvarez
             InitializeComponent();
             Title = "Trabajos en Terminado" + EntornoAprobado.EtiquetaPruebas;
             MenuReimpresion.Agregar(dgTrabajos,f=>((Trabajo)f).numero);
-            refresco.Tick+=(s,e)=>CargarOrdenes();
+            refresco.Tick += (s,e) => { if (!cargando) CargarOrdenes(); };
+            StateChanged += (s,e) => { if (WindowState != WindowState.Minimized) CargarOrdenes(); };
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -42,6 +45,7 @@ namespace ImpresosAlvarez
 
         private void AlCerrar(object sender,EventArgs e)
         {
+            cerrada = true;
             refresco.Stop();
             FlujoDisenoPruebas.OrdenesActualizadas-=AlCambiar;
         }
@@ -247,21 +251,37 @@ AND NULLIF(LTRIM(RTRIM(t.fecha_fin)),N'') IS NULL;",f.Fila.Id,f.Anterior.id_term
             FlujoDisenoPruebas.NotificarCambio();
         }
 
-        public void CargarOrdenes()
+        public async void CargarOrdenes()
         {
-            if(!IsLoaded)return;
+            if (cerrada || !IsLoaded || WindowState == WindowState.Minimized) return;
+            if (cargando) { recargaPendiente = true; return; }
+            cargando = true;
             try
             {
-                var datos=ProduccionDesarrollo.Consultar(Area);
-                using(var db=new ImpresosBDEntities())
+                var lectura = await Task.Run(() =>
                 {
-                    var anterior=db.vOrdenesTerminado.AsNoTracking().Where(x=>x.estado==Area).ToList()
-                        .GroupBy(x=>x.id_orden).ToDictionary(g=>g.Key,g=>g.OrderByDescending(a=>a.id_terminado).First());
-                    filas=datos.Select(f=>new Trabajo(f,anterior.TryGetValue(f.Id,out var a)?a:null)).ToList();
-                }
+                    var datos = ProduccionDesarrollo.Consultar(Area);
+                    using (var db = new ImpresosBDEntities())
+                    {
+                        var anterior = db.vOrdenesTerminado.AsNoTracking().Where(x => x.estado == Area).ToList()
+                            .GroupBy(x => x.id_orden).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.id_terminado).First());
+                        return datos.Select(f => new Trabajo(f, anterior.TryGetValue(f.Id, out var a) ? a : null)).ToList();
+                    }
+                });
+                if (cerrada || WindowState == WindowState.Minimized || recargaPendiente) return;
+                filas = lectura;
                 Mostrar();
             }
-            catch(Exception ex){Aviso.Text=ex.GetBaseException().Message;}
+            catch (Exception ex) { if (!cerrada) Aviso.Text = ex.GetBaseException().Message; }
+            finally
+            {
+                cargando = false;
+                if (recargaPendiente)
+                {
+                    recargaPendiente = false;
+                    CargarOrdenes();
+                }
+            }
         }
 
         private void Filtrar(object sender,RoutedEventArgs e){if(IsLoaded)Mostrar();}
