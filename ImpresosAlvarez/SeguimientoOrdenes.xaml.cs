@@ -297,7 +297,14 @@ namespace ImpresosAlvarez
             DatosLona.DataContext = lona ? orden : null;
             if(!lona)return;
             ClienteLona.Text = cliente ?? "";
-            CorreoLona.Text = FlujoDisenoPruebas.CorreoDeOrden(orden.id_orden) ?? "";
+            var detalle = DetalleLona.Leer(db, orden);
+            CorreoLona.Text = detalle.Correo ?? "";
+            SeccionLona.Visibility = TituloLona.Visibility = detalle.Lona ? Visibility.Visible : Visibility.Collapsed;
+            SeccionVinil.Visibility = TituloVinil.Visibility = detalle.Vinil ? Visibility.Visible : Visibility.Collapsed;
+            SeccionOtro.Visibility = detalle.Otro ? Visibility.Visible : Visibility.Collapsed;
+            SeguimientoMedidaOtro.Text = detalle.MedidaOtro ?? "";
+            SeguimientoObsOtro.Text = detalle.ObservacionesOtro ?? "";
+            SeguimientoOtrosVinil.Text = detalle.OtrosVinil ?? "";
             EntregaLona.Text = db.Bitacora.AsNoTracking()
                 .Where(b => b.id_orden == orden.id_orden && b.fecha_entrega != null && b.fecha_entrega.Trim() != "")
                 .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault() ?? "";
@@ -382,76 +389,39 @@ namespace ImpresosAlvarez
             return entrada.Area == "Diseño" ? "Diseño gráfico" : entrada.Area;
         }
 
-        private void btnEnviarDiseno_Click(object sender, RoutedEventArgs e)
-        {
-            if (OrdenElegida == null || (CurrentUser?.tipo!="RECEPCION" && CurrentUser?.tipo!="ADMIN") || !AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
-            if (OrdenElegida.estado == "CANCELADA") return;
-            if (OrdenElegida.estado == "IMPRESION")
-            {
-                MessageBox.Show("Desde Impresión solo corresponde Terminado o Recepción — Por entregar.","Seguimiento de Órdenes");
-                return;
-            }
+        private void btnEnviarDiseno_Click(object sender, RoutedEventArgs e) => MoverOrden_Click(sender, e);
 
+        private void MoverOrden_Click(object sender, RoutedEventArgs e)
+        {
+            if (!ClasificacionDiseno.PuedeCorregir(CurrentUser) || !AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
             try
             {
-                if(!EntornoAprobado.Desarrollo && OrdenElegida.estado=="RECEPCION")
-                    FlujoDisenoPruebas.IncorporarRecepcion(OrdenElegida.id_orden);
-                if (FlujoDisenoPruebas.TieneFlujo(OrdenElegida.id_orden))
-                {
-                    if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
-                    string destino = EnviarOrdenDePruebas();
-                    if (destino == null)
-                    {
-                        MessageBox.Show("El folio ya salió de Recepción. Actualiza el seguimiento.", "Seguimiento de Órdenes"+EntornoAprobado.EtiquetaPruebas);
-                        return;
-                    }
-                    VerificarEstadoOrden();
-                    CargarHistorial();
-                    MessageBox.Show("Folio enviado a " + destino + ".",
-                        "Seguimiento de Órdenes"+EntornoAprobado.EtiquetaPruebas);
-                    return;
-                }
+                if (OrdenElegida == null) throw new InvalidOperationException("Selecciona un folio.");
+                var dialogo = new Window { Owner = this, Title = "Mover orden #" + OrdenElegida.numero, Width = 455,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner, SizeToContent = SizeToContent.Height };
+                var panel = new StackPanel { Margin = new Thickness(16) };
+                dialogo.Content = panel;
+                panel.Children.Add(new TextBlock { Text = "Selecciona el destino. Los tiempos registrados se conservan.", TextWrapping = TextWrapping.Wrap });
+                var destino = new ComboBox { ItemsSource = FlujoDisenoPruebas.DestinosAdministrativos, Margin = new Thickness(0, 8, 0, 8) };
+                var enviar = new Button { Content = "Confirmar traslado", IsEnabled = false, IsDefault = true };
+                destino.SelectionChanged += (s, a) => enviar.IsEnabled = destino.SelectedItem != null;
+                enviar.Click += (s, a) => dialogo.DialogResult = true;
+                panel.Children.Add(destino);
+                panel.Children.Add(enviar);
+                panel.Children.Add(new Button { Content = "Volver", IsCancel = true });
+                if (dialogo.ShowDialog() == true) TrasladarAdministrativamente((string)destino.SelectedItem);
             }
-            catch (Exception)
-            {
-                MessageBox.Show("No se pudo verificar el envío en la base de datos.", "Seguimiento de Órdenes"+EntornoAprobado.EtiquetaPruebas);
-                return;
-            }
+            catch (Exception ex) { MessageBox.Show(this, ex.GetBaseException().Message, "Seguimiento de Órdenes"); }
+        }
 
-
-            if (OrdenElegida.estado == "DISEÑO")
-            {
-                return;
-            }
-            else
-            {
-                using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
-                {
-                    Ordenes Orden = dbContext.Ordenes.Where(O => O.id_orden == OrdenElegida.id_orden).FirstOrDefault();
-
-                    Orden.estado = "DISEÑO";
-                    Orden.inicio_diseno = DateTime.Now.Date.ToShortDateString();
-                    /*
-                    Disenos diseno =  new Disenos();
-
-                    diseno.id_orden = OrdenElegida.id_orden;
-                    diseno.id_usuario = CurrentUser.id_usuario;
-                    diseno.fecha_inicio = DateTime.Now.Date.ToShortDateString();
-                    diseno.hora_inicio = DateTime.Now.Date.ToShortTimeString();
-
-                    dbContext.Disenos.Add(diseno);
-                    */
-                    dbContext.SaveChanges();
-
-                    FlujoDisenoPruebas.NotificarCambio();
-                    OrdenElegida.estado = "DISEÑO";
-                    OrdenElegida.inicio_diseno = DateTime.Now.Date.ToShortDateString();
-
-                    VerificarEstadoOrden();
-
-                    CargarHistorial();
-                }
-            }
+        private void TrasladarAdministrativamente(string destino)
+        {
+            if (!FlujoDisenoPruebas.TransferirRecepcion(OrdenElegida, CurrentUser, destino))
+                throw new InvalidOperationException("El folio cambió de estado, ya está en ese destino o debe reactivarse.");
+            OrdenElegida.estado = destino == "PLOTTER" ? "DISEÑO" : destino;
+            FlujoDisenoPruebas.NotificarCambio();
+            VerificarEstadoOrden();
+            CargarHistorial();
         }
 
         private bool TransferirOrdenDePruebas(string destino, string rutaNueva = null, bool confirmaCliente = false)
@@ -507,7 +477,8 @@ namespace ImpresosAlvarez
             }
             if (!fila.Fin.HasValue)
                 throw new InvalidOperationException("Finaliza el trabajo en esta etapa antes de transferirlo.");
-            if ((CurrentUser.tipo == "IMPRESION" || etapa == "MILI" && CurrentUser.tipo == "TALLER") && fila.ResponsableId != CurrentUser.id_usuario)
+            if (!AccesosAreaDesarrollo.EsSesionCompartida(CurrentUser) &&
+                (CurrentUser.tipo == "IMPRESION" || etapa == "MILI" && CurrentUser.tipo == "TALLER") && fila.ResponsableId != CurrentUser.id_usuario)
                 throw new InvalidOperationException("Puede enviar el trabajo el responsable que lo terminó o la jefatura.");
             return DialogoSiguienteProceso(padre, orden, "Folio #" + fila.Folio + " · " + NombreDestino(etapa) + " · " + fila.Trabajo, pedido);
         }
@@ -526,10 +497,10 @@ namespace ImpresosAlvarez
         private string DialogoSiguienteProceso(Window padre,Ordenes orden,string encabezado,string pedido,bool requiereAutorizacion=false,bool redirigirOriginal=false)
         {
             string registrado=FlujoDisenoPruebas.ConsultarPlan(orden);
-            bool elegir=orden.estado=="IMPRESION" || orden.estado=="MILI" || orden.estado=="DISEÑO" && FlujoDisenoPruebas.EsLona(orden);
+            bool elegir=orden.estado=="IMPRESION" || orden.estado=="MILI" || orden.estado=="DISEÑO";
             string obligatorio=elegir?null:
                 redirigirOriginal || orden.estado=="RECEPCION" && pedido!=null?pedido:FlujoDisenoPruebas.SiguienteProceso(orden,registrado);
-            string[] permitidos=redirigirOriginal && !(orden.estado=="DISEÑO"&&FlujoDisenoPruebas.EsLona(orden))
+            string[] permitidos=redirigirOriginal && !FlujoDisenoPruebas.EsPlotter(orden)
                 ?FlujoDisenoPruebas.DestinosPermitidos("RECEPCION"):FlujoDisenoPruebas.DestinosPermitidos(orden);
             if(pedido!=null && (!permitidos.Contains(pedido) || (obligatorio!=null && obligatorio!=pedido)))
                 throw new InvalidOperationException(obligatorio!=null
@@ -621,6 +592,12 @@ namespace ImpresosAlvarez
                 if(OrdenElegida==null)return;
                 string origen=OrdenElegida.estado;
                 if(origen==destino){MessageBox.Show("El folio ya se encuentra en "+NombreDestino(destino)+".","Seguimiento de Órdenes");return;}
+                if (ClasificacionDiseno.PuedeCorregir(CurrentUser))
+                {
+                    if (MessageBox.Show(this, "¿Mover el folio a " + NombreDestino(destino) + "?", "Seguimiento de Órdenes", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                        TrasladarAdministrativamente(destino);
+                    return;
+                }
                 if(origen!="IMPRESION" && origen!="MILI" && (CurrentUser?.tipo=="RECEPCION" || CurrentUser?.tipo=="ADMIN") &&
                     !FlujoDisenoPruebas.TieneFlujo(id))
                 {
@@ -664,46 +641,14 @@ namespace ImpresosAlvarez
 
         private void VerificarEstadoOrden()
         {
-            if (OrdenElegida.estado == "DISEÑO")
-            {
-                imgDiseno.Visibility = Visibility.Visible;
-                imgImpresion.Visibility = Visibility.Hidden;
-                imgTerminado.Visibility = Visibility.Hidden;
-                imgPorEntregar.Visibility = Visibility.Hidden;
-                imgEntrega.Visibility = Visibility.Hidden;
-            }
-            else if (OrdenElegida.estado == "IMPRESION")
-            {
-                imgDiseno.Visibility = Visibility.Hidden;
-                imgImpresion.Visibility = Visibility.Visible;
-                imgTerminado.Visibility = Visibility.Hidden;
-                imgPorEntregar.Visibility = Visibility.Hidden;
-                imgEntrega.Visibility = Visibility.Hidden;
-            }
-            else if (OrdenElegida.estado == "TERMINADO")
-            {
-                imgDiseno.Visibility = Visibility.Hidden;
-                imgImpresion.Visibility = Visibility.Hidden;
-                imgTerminado.Visibility = Visibility.Visible;
-                imgPorEntregar.Visibility = Visibility.Hidden;
-                imgEntrega.Visibility = Visibility.Hidden;
-            }
-            else if (OrdenElegida.estado == "POR ENTREGAR")
-            {
-                imgDiseno.Visibility = Visibility.Hidden;
-                imgImpresion.Visibility = Visibility.Hidden;
-                imgTerminado.Visibility = Visibility.Hidden;
-                imgPorEntregar.Visibility = Visibility.Visible;
-                imgEntrega.Visibility = Visibility.Hidden;
-            }
-            else if ((OrdenElegida.estado == "ENTREGADO" || OrdenElegida.estado == "CANCELADA"))
-            {
-                imgDiseno.Visibility = Visibility.Hidden;
-                imgImpresion.Visibility = Visibility.Hidden;
-                imgTerminado.Visibility = Visibility.Hidden;
-                imgPorEntregar.Visibility = Visibility.Hidden;
-                imgEntrega.Visibility = Visibility.Visible;
-            }
+            string estado = OrdenElegida?.estado;
+            imgDiseno.Visibility = estado=="DISEÑO" ? Visibility.Visible : Visibility.Hidden;
+            imgImpresion.Visibility = estado=="IMPRESION" || estado=="MILI" ? Visibility.Visible : Visibility.Hidden;
+            imgTerminado.Visibility = estado=="TERMINADO" ? Visibility.Visible : Visibility.Hidden;
+            imgPorEntregar.Visibility = estado=="POR ENTREGAR" ? Visibility.Visible : Visibility.Hidden;
+            imgEntrega.Visibility = estado=="ENTREGADO" ? Visibility.Visible : Visibility.Hidden;
+            btnEnviarDiseno.IsEnabled = estado!=null && estado!="ENTREGADO" && estado!="CANCELADA" &&
+                ClasificacionDiseno.PuedeCorregir(CurrentUser);
         }
 
         private void btnCancelarEntregar_Click(object sender, RoutedEventArgs e)

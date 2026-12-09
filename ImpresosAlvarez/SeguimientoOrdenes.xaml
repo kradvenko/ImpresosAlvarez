@@ -427,7 +427,7 @@
                         <TextBox Text="{Binding solicitante, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
                     </StackPanel>
                     <StackPanel Style="{StaticResource CampoFichaLona}">
-                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Teléfono"/>
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="WhatsApp"/>
                         <TextBox Text="{Binding telefono, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
                     </StackPanel>
                 </UniformGrid>
@@ -483,8 +483,8 @@
                         <TextBox x:Name="CorreoLona" Style="{StaticResource ValorFichaLona}"/>
                     </StackPanel>
                 </UniformGrid>
-                <TextBlock Text="Lona" Style="{StaticResource TituloFichaLona}"/>
-                <Border Background="#FFFFA17E" Padding="5" Margin="0,0,0,6">
+                <TextBlock x:Name="TituloLona" Text="Lona" Style="{StaticResource TituloFichaLona}"/>
+                <Border x:Name="SeccionLona" Background="#FFFFA17E" Padding="5" Margin="0,0,0,6">
                     <StackPanel>
                         <UniformGrid Columns="3">
                             <StackPanel Style="{StaticResource CampoFichaLona}">
@@ -519,8 +519,8 @@
                         </WrapPanel>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="Vinil" Style="{StaticResource TituloFichaLona}"/>
-                <Border Background="#FF8DCE9A" Padding="5" Margin="0,0,0,6">
+                <TextBlock x:Name="TituloVinil" Text="Vinil" Style="{StaticResource TituloFichaLona}"/>
+                <Border x:Name="SeccionVinil" Background="#FF8DCE9A" Padding="5" Margin="0,0,0,6">
                     <StackPanel>
                         <UniformGrid Columns="2">
                             <StackPanel Style="{StaticResource CampoFichaLona}">
@@ -532,6 +532,10 @@
                                 <TextBox Text="{Binding vinil_observaciones, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
                             </StackPanel>
                         </UniformGrid>
+                        <StackPanel Style="{StaticResource CampoFichaLona}">
+                            <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Otros (especificar)"/>
+                            <TextBox x:Name="SeguimientoOtrosVinil" Style="{StaticResource ValorFichaLona}"/>
+                        </StackPanel>
                         <TextBlock Text="Tipo e impresión" Style="{StaticResource EtiquetaFichaLona}" Margin="5,3"/>
                         <WrapPanel>
                             <CheckBox Content="Brillante" IsChecked="{Binding vinil_tipo_brillante, Mode=OneWay, Converter={StaticResource MarcaFichaLona}}" Style="{StaticResource OpcionFichaLona}"/>
@@ -553,9 +557,13 @@
                     </StackPanel>
                 </Border>
                 <UniformGrid Columns="3">
-                    <StackPanel Style="{StaticResource CampoFichaLona}">
+                    <StackPanel x:Name="SeccionOtro" Style="{StaticResource CampoFichaLona}">
                         <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Otro material"/>
                         <TextBox Text="{Binding otro_material, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Medida"/>
+                        <TextBox x:Name="SeguimientoMedidaOtro" Style="{StaticResource ValorFichaLona}"/>
+                        <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Observaciones"/>
+                        <TextBox x:Name="SeguimientoObsOtro" Style="{StaticResource ValorFichaLona}"/>
                     </StackPanel>
                     <StackPanel Style="{StaticResource CampoFichaLona}">
                         <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Orden anterior"/>
@@ -621,7 +629,7 @@
             </Grid.RowDefinitions>
 
             <Label Grid.Column="0" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Diseño</Label>
-            <Button x:Name="btnEnviarDiseno" Grid.Column="1" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarDiseno_Click">Enviar</Button>
+            <Button x:Name="btnEnviarDiseno" Grid.Column="1" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarDiseno_Click">Mover orden</Button>
             <Image x:Name="imgDiseno" Source="Icons/star.png" Grid.Column="2" MaxHeight="40" Visibility="Hidden"></Image>
             <DataGrid x:Name="dgDiseno" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="0" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>                    

@@ -1,145 +1,111 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Windows;
+using System.Linq;
 using ImpresosAlvarez.Entity;
 using iText.IO.Font.Constants;
-using iText.Kernel.Font;
 using iText.Kernel.Colors;
+using iText.Kernel.Font;
 using iText.Kernel.Geom;
 using iText.Kernel.Pdf;
-using iText.Kernel.Pdf.Canvas;
 using iText.Layout;
 using iText.Layout.Element;
 
 namespace ImpresosAlvarez
 {
-    internal sealed class OrdenLonaPdf
+    internal static class OrdenLonaPdf
     {
-        private readonly PdfCanvas lienzo;
-        private readonly PdfFont letra;
-        private readonly PdfFont negrita;
-        private readonly float escalaX, escalaY, alto;
-        private readonly List<string> adicional = new List<string>();
-
-        private OrdenLonaPdf(PdfPage pagina)
+        internal static string Generar(Ordenes o, Clientes c, string folio, string tipo, string entrega, DetalleLona detalle)
         {
-            lienzo = new PdfCanvas(pagina);
-            letra = PdfFontFactory.CreateFont(StandardFonts.HELVETICA);
-            negrita = PdfFontFactory.CreateFont(StandardFonts.HELVETICA_BOLD);
-            var medida = pagina.GetPageSize();
-            alto = medida.GetHeight();
-            escalaX = medida.GetWidth() / 853;
-            escalaY = alto / 495;
-        }
-
-        internal static string Generar(Ordenes orden, Clientes cliente, string folio, string tipoDiseno, string entrega, string correo)
-        {
-            var recurso = Application.GetResourceStream(new Uri(
-                "/ImpresosAlvarez;component/Imagenes/FormatoOrdenLonaVinil.pdf", UriKind.Relative));
-            string ruta = ArchivosDePruebas.NuevoPdf("OrdenLV_", folio);
-            using (var entrada = recurso.Stream)
-            using (var origen = new PdfDocument(new PdfReader(entrada)))
-            using (var pdf = new PdfDocument(new PdfWriter(ArchivosDePruebas.CrearPdf(ruta))))
+            byte[] contenido = null;
+            foreach (int puntos in new[] { 10, 9, 8 })
             {
-                var original = origen.GetFirstPage();
-                var tamano = new PageSize(original.GetPageSize());
-                var pagina = pdf.AddNewPage(tamano);
-                new PdfCanvas(pagina).AddXObject(original.CopyAsFormXObject(pdf), 0, 0);
-                var formato = new OrdenLonaPdf(pagina);
-                formato.Llenar(orden, cliente, folio, tipoDiseno, entrega, correo);
-                if (formato.adicional.Count > 0)
+                using (var memoria = new MemoryStream())
                 {
-                    var doc = new Document(pdf, tamano);
-                    doc.Add(new AreaBreak(iText.Layout.Properties.AreaBreakType.NEXT_PAGE));
-                    doc.Add(new Paragraph("Orden " + folio + " · Detalles adicionales" + EntornoAprobado.EtiquetaPruebas).SetBold());
-                    foreach (var dato in formato.adicional) doc.Add(new Paragraph(dato).SetFontSize(10));
-                    doc.Close();
+                    int paginas;
+                    using (var pdf = new PdfDocument(new PdfWriter(memoria)))
+                    {
+                        var doc = new Document(pdf, PageSize.LETTER);
+                        doc.SetMargins(28, 32, 28, 32);
+                        doc.SetFont(PdfFontFactory.CreateFont(StandardFonts.HELVETICA));
+                        doc.SetFontSize(puntos);
+                        doc.Add(new Paragraph("IMPRESOS ÁLVAREZ  ·  ORDEN LONA/VINIL  #" + folio)
+                            .SetFontSize(16).SetBold().SetFontColor(new DeviceRgb(18, 46, 76)));
+                        if (EntornoAprobado.EsAislado) Campo(doc, "Entorno", "ENTORNO DE PRUEBAS");
+                        Campo(doc, "Cliente", c.nombre);
+                        Campo(doc, "Solicitante / Recibe", Unir(o.solicitante, o.quien_recibio));
+                        Campo(doc, "WhatsApp / correo", Unir(o.telefono, detalle.Correo));
+                        Campo(doc, "Medio de recepción", o.envio_a);
+                        Campo(doc, "Solicitud / entrega", Unir(Unir(o.fecha_solicita, o.hora_solicita), entrega));
+                        Campo(doc, "Tipo de diseño / prioridad", Unir(tipo, o.prioridad));
+                        Campo(doc, "Orden anterior / fecha", Unir(o.orden_anterior, o.fecha_negativo));
+                        Campo(doc, "Trabajo", o.nombre_trabajo);
+                        doc.Add(new Paragraph("Cantidad  " + o.cantidad).SetBold().SetFontSize(22).SetMarginTop(4).SetMarginBottom(5));
+                        if (detalle.Lona)
+                        {
+                            Seccion(doc, "Lona", new DeviceRgb(255, 195, 170));
+                            Campo(doc, "Medida", o.lona_medida);
+                            Campo(doc, "Tipo e impresión", Marcas(("Normal", o.lona_normal), ("Traslúcida", o.lona_traslucida),
+                                ("UV", o.lona_impresion_uv), ("Ecosolvente", o.lona_impresion_ecosolvente)));
+                            Campo(doc, "Acabados", Unir(Marcas(("B y O", o.lona_acabado_byo), ("Bastilla", o.lona_acabado_bastilla),
+                                ("Sobrante", o.lona_acabado_sobrante), ("Bolsa", o.lona_acabado_bolsa)), o.lona_acabado_otro));
+                            Campo(doc, "Observaciones", o.lona_acabado_observaciones);
+                        }
+                        if (detalle.Vinil)
+                        {
+                            Seccion(doc, "Vinil", new DeviceRgb(184, 227, 191));
+                            Campo(doc, "Medida", o.vinil_medida);
+                            Campo(doc, "Tipo e impresión", Marcas(("Brillante", o.vinil_tipo_brillante), ("Mate", o.vinil_tipo_mate),
+                                ("UV", o.vinil_impresion_uv), ("Ecosolvente", o.vinil_impresion_ecosolvente),
+                                ("Econo", o.vinil_econo), ("Eco gris", o.vinil_ecogris), ("Alta adherencia", o.vinil_alta),
+                                ("Microperforado", o.vinil_micro), ("Transparente", o.vinil_trans), ("Est. blanco", o.vinil_est_blanco),
+                                ("Est. transparente", o.vinil_est_trans), ("Reflejante", o.vinil_reflejante)));
+                            Campo(doc, "Otros", detalle.OtrosVinil);
+                            Campo(doc, "Observaciones", o.vinil_observaciones);
+                        }
+                        if (detalle.Otro)
+                        {
+                            Seccion(doc, "Otro material", new DeviceRgb(215, 226, 243));
+                            Campo(doc, "Material / medida", Unir(o.otro_material, detalle.MedidaOtro));
+                            Campo(doc, "Observaciones", detalle.ObservacionesOtro);
+                        }
+                        Campo(doc, "Especificaciones", o.especificaciones);
+                        Campo(doc, "Notas", Unir(o.otros_4, o.notas_recepcion));
+                        Campo(doc, "Cotización / anticipo / costo anterior",
+                            Unir(o.total?.ToString("0.##"), o.anticipo?.ToString("0.##"), o.costo_anterior?.ToString("0.##")));
+                        paginas = pdf.GetNumberOfPages();
+                        doc.Close();
+                    }
+                    if (paginas == 1)
+                    {
+                        contenido = memoria.ToArray();
+                        break;
+                    }
                 }
             }
+            if (contenido == null)
+                throw new InvalidOperationException("La información completa no cabe en una hoja carta legible. Reduce el texto antes de volver a generar el PDF.");
+            string ruta = ArchivosDePruebas.NuevoPdf("OrdenLV_", folio);
+            using (var salida = ArchivosDePruebas.CrearPdf(ruta))
+                salida.Write(contenido, 0, contenido.Length);
             return ruta;
         }
 
-        private void Llenar(Ordenes o, Clientes c, string folio, string tipoDiseno, string entrega, string correo)
-        {
-            Texto("Orden", folio, 190, 51, 110, 14, true);
-            Texto("Orden anterior", o.orden_anterior, 448, 51, 120, 10);
-            Texto("Recibe", o.quien_recibio, 640, 51, 176, 9);
-            Texto("Empresa", c.nombre, 180, 75, 254, 9);
-            Texto("Solicitante", o.solicitante, 530, 75, 285, 9);
-            Texto("WhatsApp", o.telefono, 90, 103, 163, 9);
-            Texto("Correo", correo, 316, 103, 194, 9);
-            Marca(o.envio_a == "WHATS", 640, 99);
-            Marca(o.envio_a == "CORREO", 725, 99);
-            Marca(o.envio_a == "LO TRAJO", 812, 99);
-            Texto("Fecha de solicitud", o.fecha_solicita, 139, 132, 178, 9);
-            // La banda existente conserva Fecha de solicitud a la izquierda.
-            lienzo.SaveState().SetFillColor(ColorConstants.WHITE)
-                .Rectangle(321*escalaX, alto-141*escalaY, 515*escalaX, 28*escalaY).Fill().RestoreState();
-            lienzo.SaveState().SetFillColor(ColorConstants.BLACK)
-                .Rectangle(327*escalaX, alto-138*escalaY, 202*escalaX, 22*escalaY).Fill()
-                .SetFillColor(ColorConstants.WHITE);
-            Texto("Tipo de diseño", tipoDiseno, 337, 132, 184, 14, true);
-            lienzo.RestoreState();
-            Texto("Entrega", "ENTREGA: " + entrega, 545, 132, 273, 14, true);
-            Texto("Trabajo y descripción", o.nombre_trabajo + " · Cantidad " + o.cantidad + (string.IsNullOrWhiteSpace(o.especificaciones) ? "" : " · " + o.especificaciones), 241, 160, 565, 9, lineas: 1);
-            Texto("Medida de lona", o.lona_medida, 138, 192, 175, 9);
-            Marca(o.lona_normal == "SI", 484, 188);
-            Marca(o.lona_traslucida == "SI", 580, 188);
-            Marca(o.lona_impresion_uv == "SI", 711, 188);
-            Marca(o.lona_impresion_ecosolvente == "SI", 812, 188);
-            Marca(o.lona_acabado_byo == "SI", 191, 217);
-            Marca(o.lona_acabado_bastilla == "SI", 290, 217);
-            Marca(o.lona_acabado_sobrante == "SI", 416, 217);
-            Marca(o.lona_acabado_bolsa == "SI", 517, 217);
-            Texto("Otros acabados", o.lona_acabado_otro, 545, 237, 265, 9, lineas: 3);
-            Texto("Observaciones de lona", o.lona_acabado_observaciones, 40, 267, 480, 9, lineas: 4);
-            Texto("Medida de vinil", o.vinil_medida, 132, 327, 181, 9);
-            Marca(o.vinil_tipo_brillante == "SI", 473, 323);
-            Marca(o.vinil_tipo_mate == "SI", 547, 323);
-            Marca(o.vinil_impresion_uv == "SI", 699, 323);
-            Marca(o.vinil_impresion_ecosolvente == "SI", 812, 323);
-            Marca(o.vinil_econo == "SI", 88, 347);
-            Marca(o.vinil_ecogris == "SI", 170, 347);
-            Marca(o.vinil_alta == "SI", 300, 347);
-            Marca(o.vinil_micro == "SI", 434, 347);
-            Marca(o.vinil_trans == "SI", 506, 347);
-            Marca(o.vinil_est_blanco == "SI", 607, 347);
-            Marca(o.vinil_est_trans == "SI", 703, 347);
-            Marca(o.vinil_reflejante == "SI", 811, 347);
-            Texto("Observaciones de vinil", o.vinil_observaciones, 40, 391, 765, 9, lineas: 4);
-            Texto("Otro material", o.otro_material, 145, 454, 665, 9);
-            if (EntornoAprobado.EsAislado) Texto("Entorno", "ENTORNO DE PRUEBAS", 645, 482, 166, 8, true);
-        }
-
-        private void Texto(string etiqueta, string valor, float x, float y, float ancho, float puntos, bool fuerte = false, int lineas = 1)
+        private static void Campo(Document doc, string etiqueta, string valor)
         {
             if (string.IsNullOrWhiteSpace(valor)) return;
-            var fuente = fuerte ? negrita : letra;
-            string restante = System.Text.RegularExpressions.Regex.Replace(valor.Trim(), @"\s+", " ");
-            for (int i = 0; i < lineas && restante.Length > 0; i++)
-            {
-                int n = restante.Length;
-                while (n > 1 && fuente.GetWidth(restante.Substring(0, n), puntos) > ancho * escalaX) n--;
-                if (n < restante.Length)
-                {
-                    int espacio = restante.LastIndexOf(' ', n - 1, n);
-                    if (espacio > 0) n = espacio;
-                }
-                lienzo.BeginText().SetFontAndSize(fuente, puntos)
-                    .MoveText(x * escalaX, alto - (y + i * (puntos + 3)) * escalaY)
-                    .ShowText(restante.Substring(0, n)).EndText();
-                restante = restante.Substring(n).TrimStart();
-            }
-            if (restante.Length > 0) adicional.Add(etiqueta + ": " + restante);
+            doc.Add(new Paragraph().Add(new Text(etiqueta + "  ").SetBold()).Add(valor)
+                .SetMarginTop(1).SetMarginBottom(2));
         }
 
-        private void Marca(bool elegida, float x, float y)
-        {
-            if (!elegida) return;
-            float a = x * escalaX, b = alto - y * escalaY;
-            lienzo.SetLineWidth(1).MoveTo(a - 3, b - 3).LineTo(a + 3, b + 3)
-                .MoveTo(a - 3, b + 3).LineTo(a + 3, b - 3).Stroke();
-        }
+        private static void Seccion(Document doc, string titulo, Color fondo) =>
+            doc.Add(new Paragraph(titulo).SetBold().SetBackgroundColor(fondo).SetPadding(4)
+                .SetMarginTop(5).SetMarginBottom(2));
+
+        private static string Unir(params string[] valores) =>
+            string.Join(" · ", valores.Where(v => !string.IsNullOrWhiteSpace(v)));
+
+        private static string Marcas(params (string Texto, string Valor)[] opciones) =>
+            string.Join(", ", opciones.Where(x => string.Equals(x.Valor, "SI", StringComparison.OrdinalIgnoreCase)).Select(x => x.Texto));
     }
 }

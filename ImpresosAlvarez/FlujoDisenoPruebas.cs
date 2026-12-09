@@ -124,7 +124,7 @@ WHERE ingresada_utc >= @inicio AND ingresada_utc < @fin;", c))
 SELECT o.id_orden,o.numero,o.tipo_orden,o.nombre_trabajo,o.especificaciones,c.nombre,o.prioridad,
        f.estado,f.area,COALESCE(personal.nombre COLLATE DATABASE_DEFAULT,f.responsable),f.version_fila,f.terminada_utc,
        COALESCE(propia.fecha_entrega, historica.fecha_entrega), ultima.nombre, f.ingresada_utc, o.inicio_diseno, f.iniciada_utc, o.estado, o.tipo_diseno,
-       CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit), asignacion.momento_utc,f.id_responsable_operativo
+       CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit), asignacion.momento_utc,f.id_responsable_operativo,o.cantidad
 FROM dbo.Ordenes o
 LEFT JOIN dbo.FlujoDisenoPruebas f ON f.id_orden=o.id_orden
 LEFT JOIN dbo.ColaboradorOperativo personal ON personal.id_usuario=f.id_responsable_operativo
@@ -162,6 +162,7 @@ WHERE (@id IS NULL OR o.id_orden=@id) AND ((@recepcion=1 AND f.estado=N'Recepci�
                         filas.Add(new OrdenTablero
                         {
                             Id = r.GetInt32(0), Numero = r.GetDouble(1).ToString("0.##", Cultura),
+                            Cantidad = r.IsDBNull(22) ? (int?)null : r.GetInt32(22),
                             Modalidad = modalidad, Trabajo = Texto(r,3), Descripcion = Texto(r,4),
                             Cliente = Texto(r,5), Prioridad = Texto(r,6),
                             Estado = operativa ? r.GetString(7) : "Histórica",
@@ -370,12 +371,12 @@ DECLARE @area nvarchar(12), @bitacora int, @nombre nvarchar(80);
 SELECT @area=CASE WHEN UPPER(LTRIM(RTRIM(tipo_orden)))=N'LONA/VINIL' THEN N'Plotter' ELSE N'Diseño' END
 FROM dbo.Ordenes WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND estado=@etapa;
 SELECT @nombre=nombre FROM dbo.Usuarios WITH(HOLDLOCK) WHERE id_usuario=@actor AND
- (estado=N'ACTIVO' OR (@sesionCompartida=1 AND @etapa=N'IMPRESION' AND tipo=N'SESION AREA' AND estado=N'INACTIVO'));
-IF @area IS NULL OR @nombre IS NULL OR NOT (@etapa IN(N'DISEÑO',N'IMPRESION'))
- OR EXISTS(SELECT 1 FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id)
+ (estado=N'ACTIVO' OR (@sesionCompartida=1 AND @etapa IN(N'IMPRESION',N'MILI') AND tipo=N'SESION AREA' AND estado=N'INACTIVO'));
+IF @area IS NULL OR @nombre IS NULL OR NOT (@etapa IN(N'DISEÑO',N'IMPRESION',N'MILI'))
+ OR EXISTS(SELECT 1 FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND reactivada_utc IS NULL)
  THROW 51031,N'El folio ya no está activo o el colaborador no tiene acceso vigente.',1;
 IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id))
- OR (@etapa=N'IMPRESION' AND EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@etapa))
+ OR (@etapa IN(N'IMPRESION',N'MILI') AND EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@etapa))
  THROW 51032,N'El folio ya fue incorporado. Actualiza la lista antes de asignarlo.',1;
 IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.Disenos WITH(HOLDLOCK) WHERE id_orden=@id AND
  (NULLIF(LTRIM(RTRIM(fecha_inicio)),N'') IS NOT NULL OR NULLIF(LTRIM(RTRIM(fecha_fin)),N'') IS NOT NULL)))
@@ -413,15 +414,28 @@ END;";
         internal static bool EsLona(Ordenes orden) =>
             string.Equals(orden?.tipo_orden?.Trim(),"LONA/VINIL",StringComparison.OrdinalIgnoreCase);
 
+        internal static bool EsPlotter(Ordenes orden)
+        {
+            if (orden?.estado != "DISEÑO") return false;
+            using (var db = new ImpresosBDEntities())
+            {
+                string area = db.Database.SqlQuery<string>("SELECT area FROM dbo.FlujoDisenoPruebas WHERE id_orden=@p0;", orden.id_orden).SingleOrDefault();
+                return area == null ? EsLona(orden) : area == "Plotter";
+            }
+        }
+
+        internal static readonly string[] DestinosAdministrativos =
+            { "RECEPCION", "DISEÑO", "PLOTTER", "IMPRESION", "MILI", "TERMINADO", "POR ENTREGAR" };
+
         internal static string[] DestinosPermitidos(Ordenes orden) =>
-            orden.estado=="DISEÑO" && EsLona(orden)?new[]{"TERMINADO","POR ENTREGAR"}:DestinosPermitidos(orden.estado);
+            EsPlotter(orden)?new[]{"TERMINADO","POR ENTREGAR"}:DestinosPermitidos(orden.estado);
 
         internal static string[] DestinosPermitidos(string origen)
         {
             switch(origen)
             {
-                case "RECEPCION":
-                case "DISEÑO": return new[]{"IMPRESION","TERMINADO","POR ENTREGAR"};
+                case "RECEPCION": return new[]{"IMPRESION","TERMINADO","POR ENTREGAR"};
+                case "DISEÑO": return new[]{"IMPRESION","MILI","TERMINADO","POR ENTREGAR"};
                 case "IMPRESION": return new[]{"MILI","TERMINADO","POR ENTREGAR"};
                 case "MILI": return new[]{"TERMINADO","POR ENTREGAR"};
                 case "TERMINADO": return new[]{"POR ENTREGAR"};
@@ -475,18 +489,92 @@ WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC;",
             if(plan==null)return null;
             var pasos=plan.Split(new[]{" > "},StringSplitOptions.None);
             if (orden.estado == "IMPRESION" && pasos.Contains("MILI")) return "MILI";
-            if(orden.estado!="IMPRESION" && orden.estado!="MILI" && !(orden.estado=="DISEÑO" && EsLona(orden)) && pasos.Contains("IMPRESION"))return "IMPRESION";
+            if (orden.estado == "DISEÑO" && pasos.FirstOrDefault() == "MILI" && !EsPlotter(orden)) return "MILI";
+            if(orden.estado!="IMPRESION" && orden.estado!="MILI" && !EsPlotter(orden) && pasos.Contains("IMPRESION"))return "IMPRESION";
             return pasos.Contains("TERMINADO")?"TERMINADO":"POR ENTREGAR";
         }
 
         internal static bool Transferir(Ordenes orden, Usuarios usuario, string destino, string rutaNueva = null, bool confirmaCliente = false)
             => GuardarTransferencia(orden,usuario,destino,rutaNueva,confirmaCliente,false);
 
-        internal static bool TransferirRecepcion(Ordenes orden,Usuarios usuario,string destino)
+        internal static bool TransferirRecepcion(Ordenes orden, Usuarios usuario, string destino)
         {
-            if((usuario?.tipo!="RECEPCION"&&usuario?.tipo!="ADMIN") || orden==null || orden.estado=="IMPRESION" || orden.estado=="MILI" || orden.estado=="CANCELADA")
-                return false;
-            return GuardarTransferencia(orden,usuario,destino,null,false,true);
+            if (orden == null || !ClasificacionDiseno.PuedeCorregir(usuario) || !AccesosAreaDesarrollo.Vigente(usuario)
+                || !DestinosAdministrativos.Contains(destino)) return false;
+            using (var c = Conexion())
+            using (var cmd = c.CreateCommand())
+            {
+                c.Open();
+                using (var tx = c.BeginTransaction())
+                {
+                    cmd.Transaction = tx;
+                    cmd.Parameters.Add("@id", SqlDbType.Int).Value = orden.id_orden;
+                    cmd.Parameters.Add("@actor", SqlDbType.Int).Value = usuario.id_usuario;
+                    cmd.Parameters.Add("@nombre", SqlDbType.NVarChar, 80).Value = usuario.nombre ?? usuario.tipo;
+                    cmd.Parameters.Add("@esperado", SqlDbType.NVarChar, 30).Value = orden.estado;
+                    cmd.Parameters.Add("@destino", SqlDbType.NVarChar, 30).Value = destino;
+                    cmd.Parameters.Add("@hoy", SqlDbType.NVarChar, 25).Value = DateTime.Today.ToString("yyyy-MM-dd");
+                    cmd.Parameters.Add("@llegada", SqlDbType.NVarChar, 25).Value = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");
+                    cmd.CommandText = @"
+DECLARE @origen nvarchar(30), @estado nvarchar(30), @area nvarchar(12), @bit int, @inicio datetime2(0), @fin datetime2(0), @responsable int;
+DECLARE @ahora datetime2(0)=SYSUTCDATETIME(), @detalle nvarchar(max);
+SELECT @estado=estado FROM dbo.Ordenes WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id;
+IF @estado IS NULL OR @estado<>@esperado OR @estado IN(N'CANCELADA',N'ENTREGADO')
+   OR EXISTS(SELECT 1 FROM dbo.CancelacionOrden WHERE id_orden=@id AND reactivada_utc IS NULL)
+BEGIN SELECT 0; RETURN; END;
+SELECT @area=area,@bit=id_bitacora FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id;
+SET @origen=CASE WHEN @estado=N'DISEÑO' AND (@area=N'Plotter' OR (@area IS NULL AND EXISTS(
+ SELECT 1 FROM dbo.Ordenes WHERE id_orden=@id AND tipo_orden=N'LONA/VINIL'))) THEN N'PLOTTER' ELSE @estado END;
+IF @origen=@destino BEGIN SELECT 0; RETURN; END;
+IF @estado=N'DISEÑO'
+BEGIN
+ SELECT @inicio=iniciada_utc,@fin=terminada_utc,@responsable=id_responsable_operativo FROM dbo.FlujoDisenoPruebas WHERE id_orden=@id;
+ UPDATE dbo.EsperaAutorizacionDisenoPruebas SET fin_utc=@ahora,id_reanuda=@actor WHERE id_orden=@id AND fin_utc IS NULL;
+END
+ELSE IF @estado IN(N'IMPRESION',N'MILI',N'TERMINADO')
+ SELECT @inicio=inicio_utc,@fin=fin_utc,@responsable=id_responsable
+ FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@estado;
+IF @estado=N'TERMINADO'
+ SET @detalle=(SELECT id_colaborador,actividad,fin_utc FROM dbo.ActividadTerminadoPruebas WHERE id_orden=@id FOR JSON PATH);
+INSERT dbo.MovimientoAdministrativoOrden(id_orden,id_usuario,origen,destino,id_responsable,inicio_utc,fin_utc,detalle)
+ VALUES(@id,@actor,@origen,@destino,@responsable,@inicio,@fin,@detalle);
+
+DECLARE @real nvarchar(30)=CASE WHEN @destino=N'PLOTTER' THEN N'DISEÑO' ELSE @destino END;
+IF @bit IS NULL
+BEGIN
+ SELECT TOP(1) @bit=id_bitacora FROM dbo.Bitacora WHERE id_orden=@id ORDER BY id_bitacora DESC;
+ IF @bit IS NULL
+ BEGIN
+  INSERT dbo.Bitacora(id_orden) VALUES(@id);
+  SET @bit=CONVERT(int,SCOPE_IDENTITY());
+ END;
+ INSERT dbo.FlujoDisenoPruebas(id_orden,id_bitacora,area,estado)
+ SELECT @id,@bit,CASE WHEN tipo_orden=N'LONA/VINIL' THEN N'Plotter' ELSE N'Diseño' END,N'Recepción' FROM dbo.Ordenes WHERE id_orden=@id;
+END;
+UPDATE dbo.Ordenes SET estado=@real,
+ inicio_diseno=CASE WHEN @real=N'DISEÑO' THEN @hoy ELSE inicio_diseno END,
+ inicio_impresion=CASE WHEN @real=N'IMPRESION' THEN @hoy ELSE inicio_impresion END,
+ inicio_terminado=CASE WHEN @real=N'TERMINADO' THEN @hoy ELSE inicio_terminado END,
+ inicio_por_entregar=CASE WHEN @real=N'POR ENTREGAR' THEN @llegada ELSE inicio_por_entregar END WHERE id_orden=@id;
+IF @real=N'DISEÑO'
+ UPDATE dbo.FlujoDisenoPruebas SET area=CASE WHEN @destino=N'PLOTTER' THEN N'Plotter' ELSE N'Diseño' END,
+ estado=N'Pendiente',responsable=NULL,id_responsable_operativo=NULL,ingresada_utc=@ahora,iniciada_utc=NULL,terminada_utc=NULL WHERE id_orden=@id;
+IF @real IN(N'IMPRESION',N'MILI',N'TERMINADO')
+BEGIN
+ UPDATE dbo.TrabajoProduccionPruebas SET origen=@origen,ingreso_utc=@ahora,inicio_utc=NULL,fin_utc=NULL,id_responsable=NULL
+ WHERE id_orden=@id AND area=@real;
+ IF @@ROWCOUNT=0
+  INSERT dbo.TrabajoProduccionPruebas(id_orden,area,origen,ingreso_utc) VALUES(@id,@real,@origen,@ahora);
+ INSERT dbo.EventosProduccionPruebas(id_orden,area,id_actor,accion) VALUES(@id,@real,@actor,N'Ingreso');
+END;
+INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,anterior,nuevo,id_usuario)
+ VALUES(@id,@ahora,@nombre,N'Traslado administrativo',@origen,@destino,@actor);
+SELECT 1;";
+                    bool movida = (int)cmd.ExecuteScalar() == 1;
+                    if (movida) tx.Commit();
+                    return movida;
+                }
+            }
         }
 
         private static bool GuardarTransferencia(Ordenes orden,Usuarios usuario,string destino,string rutaNueva,
@@ -495,7 +583,7 @@ WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC;",
             if(orden==null || !ProduccionDesarrollo.PuedeTransferir(usuario,orden.estado) || !AccesosAreaDesarrollo.Vigente(usuario))
                 throw new InvalidOperationException("La sesión no tiene permiso para transferir desde esta etapa.");
             string origen=orden.estado;
-            bool plotter=origen=="DISEÑO" && EsLona(orden);
+            bool plotter=EsPlotter(orden);
             if(plotter && destino=="IMPRESION")return false;
             if(redirigirOriginal ? !DestinosPermitidos("RECEPCION").Contains(destino) || origen==destino :
                 !DestinosPermitidos(orden).Contains(destino))return false;
@@ -505,7 +593,7 @@ WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC;",
             if(rutaNueva!=null && (elegido==null || SiguienteProceso(orden,elegido)!=destino))return false;
             string obligatorio=SiguienteProceso(orden,existente);
             // Recepción controla la entrada; cada área respeta los procesos ya acordados.
-            if(!redirigirOriginal && origen=="DISEÑO" && !plotter && obligatorio!=null && obligatorio!=destino)
+            if(!redirigirOriginal && origen=="DISEÑO" && !plotter && destino!="MILI" && obligatorio!=null && obligatorio!=destino)
                 throw new InvalidOperationException("La orden debe pasar primero por " + obligatorio + ".");
             string campoFecha=destino=="MILI"?"":destino=="IMPRESION"?",inicio_impresion=@fecha":destino=="TERMINADO"?",inicio_terminado=@fecha":",inicio_por_entregar=@fecha";
 
@@ -520,9 +608,10 @@ WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC;",
                     cmd.Parameters.Add("@usuario", SqlDbType.Int).Value = usuario.id_usuario;
                     cmd.Parameters.Add("@origen", SqlDbType.NVarChar, 20).Value = origen;
                     cmd.Parameters.Add("@destino", SqlDbType.NVarChar, 20).Value = destino;
-                    cmd.Parameters.Add("@plan",SqlDbType.NVarChar,200).Value=(object)(existente==null || (origen=="IMPRESION" || plotter) && elegido!=null && obligatorio!=destino ? elegido : null)??DBNull.Value;
+                    cmd.Parameters.Add("@plan",SqlDbType.NVarChar,200).Value=(object)(existente==null || (origen=="IMPRESION" || plotter || origen=="DISEÑO" && destino=="MILI") && elegido!=null && obligatorio!=destino ? elegido : null)??DBNull.Value;
                     cmd.Parameters.Add("@recepcion",SqlDbType.Bit).Value=usuario.tipo=="RECEPCION"||usuario.tipo=="ADMIN";
                     cmd.Parameters.Add("@redirigirOriginal",SqlDbType.Bit).Value=redirigirOriginal;
+                    cmd.Parameters.Add("@plotter",SqlDbType.Bit).Value=plotter;
                     cmd.Parameters.Add("@responsable", SqlDbType.NVarChar, 80).Value =
                         usuario.tipo == "DISEÑO" ? (object)Login.ActorDeDiseno(usuario) : DBNull.Value;
                     cmd.Parameters.Add("@confirmacion", SqlDbType.Bit).Value = confirmaCliente;
@@ -537,7 +626,8 @@ JOIN dbo.Bitacora b ON b.id_bitacora=f.id_bitacora WHERE f.id_orden=@id;";
                     }
                     cmd.Parameters.Add("@entregaCierre", SqlDbType.Date).Value = (object)entregaCierre ?? DBNull.Value;
                     cmd.Parameters.Add("@responsableTaller", SqlDbType.Int).Value =
-                        (origen == "IMPRESION" || origen == "MILI") && (usuario.tipo == "IMPRESION" || origen == "MILI" && usuario.tipo == "TALLER") ? (object)usuario.id_usuario : DBNull.Value;
+                        (origen == "IMPRESION" || origen == "MILI") && !AccesosAreaDesarrollo.EsSesionCompartida(usuario) &&
+                        (usuario.tipo == "IMPRESION" || origen == "MILI" && usuario.tipo == "TALLER") ? (object)usuario.id_usuario : DBNull.Value;
                     cmd.Parameters.Add("@fecha",SqlDbType.NVarChar,25).Value=destino=="POR ENTREGAR"
                         ? DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss",CultureInfo.InvariantCulture)
                         : DateTime.Today.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
@@ -590,8 +680,8 @@ END;
 UPDATE dbo.Ordenes SET estado=@destino" + campoFecha + @",
  autorizado=CASE WHEN @aprobar=1 THEN N'SI' ELSE autorizado END
 WHERE id_orden=@id AND estado=@origen AND
- NOT EXISTS(SELECT 1 FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id) AND
- NOT (@origen=N'DISEÑO' AND @destino=N'IMPRESION' AND UPPER(LTRIM(RTRIM(ISNULL(tipo_orden,N''))))=N'LONA/VINIL');
+ NOT EXISTS(SELECT 1 FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND reactivada_utc IS NULL) AND
+ NOT (@origen=N'DISEÑO' AND @destino IN(N'IMPRESION',N'MILI') AND @plotter=1);
 IF @@ROWCOUNT<>1
 BEGIN
     SELECT 0;
@@ -625,12 +715,20 @@ BEGIN
  FROM dbo.Ordenes WHERE id_orden=@id;
  SET @integrado=1;
 END;
-IF @integrado=1 AND @destino IN(N'IMPRESION',N'MILI',N'TERMINADO') AND NOT EXISTS(
- SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@destino)
+IF @integrado=1 AND @destino IN(N'IMPRESION',N'MILI',N'TERMINADO')
 BEGIN
- INSERT dbo.TrabajoProduccionPruebas(id_orden,area,origen,ingreso_utc)
- SELECT @id,@destino,CASE WHEN @origen=N'DISEÑO' THEN area ELSE @origen END,SYSUTCDATETIME()
- FROM dbo.FlujoDisenoPruebas WHERE id_orden=@id;
+ IF EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@destino)
+ BEGIN
+  INSERT dbo.MovimientoAdministrativoOrden(id_orden,id_usuario,origen,destino,id_responsable,inicio_utc,fin_utc,detalle)
+  SELECT @id,@usuario,area,area,id_responsable,inicio_utc,fin_utc,N'Historial de la etapa antes del reingreso'
+  FROM dbo.TrabajoProduccionPruebas WHERE id_orden=@id AND area=@destino AND (inicio_utc IS NOT NULL OR fin_utc IS NOT NULL);
+  UPDATE dbo.TrabajoProduccionPruebas SET origen=@origen,ingreso_utc=@ahora,inicio_utc=NULL,fin_utc=NULL,
+   id_responsable=NULL,maquina=NULL,notas=NULL WHERE id_orden=@id AND area=@destino;
+ END
+ ELSE
+  INSERT dbo.TrabajoProduccionPruebas(id_orden,area,origen,ingreso_utc)
+  SELECT @id,@destino,CASE WHEN @origen=N'DISEÑO' THEN area ELSE @origen END,@ahora
+  FROM dbo.FlujoDisenoPruebas WHERE id_orden=@id;
  INSERT dbo.EventosProduccionPruebas(id_orden,area,id_actor,accion)
  VALUES(@id,@destino,@usuario,N'Ingreso');
 END;
@@ -668,6 +766,7 @@ SELECT 1;";
             internal int Id;
             internal string Numero, Modalidad, Trabajo, Descripcion, Cliente, Prioridad, Estado, Area, Responsable, Participante, Departamento, TipoDiseno;
             internal int? ResponsableId;
+            internal int? Cantidad;
             internal bool EsperaAutorizacion;
             internal byte[] Version;
             internal DateTime? Entrega, DiaFin, Ingreso, Inicio, Fin, Asignada;

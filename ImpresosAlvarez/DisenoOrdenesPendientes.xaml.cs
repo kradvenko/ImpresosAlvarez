@@ -181,8 +181,8 @@ namespace ImpresosAlvarez
                 .OrderBy(f => !f.Orden.Operativa)
                 .ThenBy(f => f.Orden.Estado == "Terminada")
                 .ThenBy(f => f.Riesgo)
-                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
                 .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
+                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(f => f.Orden.Id).ToList();
 
             int seleccionado = seleccion?.Id ?? 0;
@@ -306,6 +306,11 @@ namespace ImpresosAlvarez
             Motivo.IsEnabled = cambiar;
             MaterialesFolio.IsEnabled = activa;
             EnviarSiguiente.IsEnabled = !supervision && !completa && !operando && PuedeEnviar;
+            if (EnviarMili != null)
+            {
+                EnviarMili.Visibility = !supervision && Vista == "Diseño" ? Visibility.Visible : Visibility.Collapsed;
+                EnviarMili.IsEnabled = EnviarSiguiente.IsEnabled && seleccion?.Area == "Diseño";
+            }
             EnviarSiguiente.ToolTip = EnviarSiguiente.IsEnabled ? "Abre Seguimiento y cierra Diseño al confirmar el destino." :
                 seleccion == null ? "Selecciona un folio de Diseño o Plotter." :
                 seleccion.Departamento != "DISEÑO" ? "Este folio ya salió de Diseño." :
@@ -323,7 +328,7 @@ namespace ImpresosAlvarez
             try
             {
                 var seguimiento = new SeguimientoOrdenes(principal.CurrentUser);
-                string destino = seguimiento.AbrirTransferenciaDiseno(this, id);
+                string destino = seguimiento.AbrirTransferenciaDiseno(this, id, (sender as Button)?.Tag as string);
                 if (destino == null) return;
                 Aviso.Text = "#" + folio + " · Diseño cerrado y enviado a " + destino + ".";
                 await Actualizar();
@@ -416,8 +421,8 @@ namespace ImpresosAlvarez
             var ordenes = OrdenesVisibles();
             var cola = ordenes.Select(o => new Fila(o))
                 .OrderBy(f => f.Riesgo)
-                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
-                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue).ThenBy(f => f.Orden.Id).ToList();
+                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
+                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.Orden.Id).ToList();
             var equipo=personal.Concat(cola.Select(f=>f.Orden.Responsable)).Where(n=>!string.IsNullOrWhiteSpace(n))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             int capacidad=Math.Max(1,(int)((ColumnasTv.ActualHeight-70)/138));

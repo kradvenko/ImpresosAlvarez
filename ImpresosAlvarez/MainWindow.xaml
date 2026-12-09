@@ -883,6 +883,7 @@
                 <RowDefinition Height="*"></RowDefinition>
             </Grid.RowDefinitions>
 
+            <Button x:Name="btnBonosOperativos" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Productividad y bonos" Click="btnBonosOperativos_Click"/>
             <Button x:Name="btnControlFinanciero" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Control Financiero" Click="btnControlFinanciero_Click"/>
             <Button x:Name="btnControlUsuarios" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Usuarios" Click="btnControlUsuarios_Click"></Button>
 

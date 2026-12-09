@@ -563,6 +563,12 @@ namespace ImpresosAlvarez
 
         private void btnControlFinanciero_Click(object sender, RoutedEventArgs e) => IngresosDesarrollo.Abrir(this, CurrentUser);
 
+        private void btnBonosOperativos_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentUser?.tipo != "ADMIN" || !AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
+            MostrarModulo(new BonosOperativos(CurrentUser));
+        }
+
         private void btnControlUsuarios_Click(object sender, RoutedEventArgs e)
         {
             if (CurrentUser?.tipo != "ADMIN") return;

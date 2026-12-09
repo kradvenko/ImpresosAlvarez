@@ -32,6 +32,9 @@ namespace ImpresosAlvarez
         private DateTime? ultimaActualizacion;
         private DateTime siguienteCobranza;
         private Cobros cobros;
+        private List<EvidenciaProductiva.Trabajo> detalleDiario = new List<EvidenciaProductiva.Trabajo>();
+        private DateTime proximaDetalle;
+        private bool leyendoDetalle;
         private readonly Func<string,int,Datos> leer;
         private static readonly int umbral=Ajuste("DiasHabilesAviso",2,0);
         private static readonly Dictionary<string,int> estancamiento=CargarLimites();
@@ -122,7 +125,7 @@ namespace ImpresosAlvarez
             {
                 var privacidad=new CheckBox{Content="Privacidad TV",IsChecked=privado,Foreground=Brushes.White,
                     FontSize=17,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(9,0,10,0),
-                    ToolTip="Oculta nombres de clientes, trabajos, folios de cobro e importes."};
+                    ToolTip="Oculta nombres de clientes, trabajos y folios de cobro."};
                 privacidad.Checked+=(s,e)=>CambiarPrivacidad(true);
                 privacidad.Unchecked+=(s,e)=>CambiarPrivacidad(false);
                 DockPanel.SetDock(privacidad,Dock.Right);leyenda.Children.Add(privacidad);
@@ -167,6 +170,7 @@ namespace ImpresosAlvarez
                 conexion.Foreground=Color("#93E5BD");conexion.ToolTip=null;
                 Pintar();
                 if(area=="RECEPCION"&&verFinanzas&&!cobrando&&DateTime.UtcNow>=siguienteCobranza)_=CargarCobros();
+                if (!leyendoDetalle && DateTime.UtcNow >= proximaDetalle) _ = CargarDetalleDiario();
             }
             catch(Exception ex)
             {
@@ -184,6 +188,28 @@ namespace ImpresosAlvarez
                     await Cargar();
                 }
             }
+        }
+
+        private async Task CargarDetalleDiario()
+        {
+            leyendoDetalle = true;
+            proximaDetalle = DateTime.UtcNow.AddMinutes(1);
+            try
+            {
+                var hoy = DateTime.Today;
+                var lectura = await Task.Run(() =>
+                {
+                    using (var db = new ImpresosBDEntities()) return EvidenciaProductiva.Leer(db, hoy, hoy.AddDays(1), area);
+                });
+                if (cerrado) return;
+                detalleDiario = lectura;
+                if (WindowState != WindowState.Minimized && datos != null) Pintar();
+            }
+            catch (Exception ex)
+            {
+                if (!cerrado) conexion.ToolTip = "Detalle diario: " + ex.GetBaseException().Message;
+            }
+            finally { leyendoDetalle = false; }
         }
 
         private void CambiarPrivacidad(bool valor)
@@ -241,7 +267,7 @@ namespace ImpresosAlvarez
                 foreach(var f in ordenes)
                 {
                     if(f.Departamento=="DISEÑO")
-                        datos.Activas.Add(new Trabajo{Id=f.Id,Folio=f.Numero,Nombre=f.Trabajo,Cliente=f.Cliente,Responsable=f.Responsable,
+                        datos.Activas.Add(new Trabajo{Id=f.Id,Folio=f.Numero,Nombre=f.Trabajo,Cliente=f.Cliente,Responsable=f.Responsable,Cantidad=f.Cantidad,
                             Inicio=f.Inicio,Estado=f.Estado,                            Tipo=f.TipoDiseno,Fecha=f.Entrega,Prioridad=f.Prioridad,Origen=f.Area,Ingreso=f.Ingreso,
                             Movimiento=f.Inicio??f.Asignada??f.Ingreso,Bloqueo=f.EsperaAutorizacion?"Autorización del cliente":null});
                     if(f.DiaFin==DateTime.Today)
@@ -277,7 +303,7 @@ WHERE o.estado=@p0 AND NOT EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas w W
             }
             foreach(var f in filas)
             {
-                var orden=new Trabajo{Id=f.Id,Folio=f.Folio,Nombre=f.Trabajo,Cliente=f.Cliente,Responsable=f.ResponsableId.HasValue ? personal[f.ResponsableId.Value].FirstOrDefault()?.Nombre ?? f.Responsable : f.Responsable,Fecha=f.FechaEntrega,
+                var orden=new Trabajo{Id=f.Id,Folio=f.Folio,Nombre=f.Trabajo,Cliente=f.Cliente,Cantidad=f.Cantidad,Responsable=f.ResponsableId.HasValue ? personal[f.ResponsableId.Value].FirstOrDefault()?.Nombre ?? f.Responsable : f.Responsable,Fecha=f.FechaEntrega,
                     Origen=f.Origen,Estado=f.Estado,Inicio=f.Inicio,Fin=f.Fin,Ingreso=f.Ingreso,Prioridad=f.Prioridad,Maquina=f.Maquina,Movimiento=f.Fin??f.Inicio??f.Ingreso};
                 if(anteriores.TryGetValue(f.Id,out var anterior))
                 {
@@ -294,7 +320,7 @@ WHERE o.estado=@p0 AND NOT EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas w W
                 datos.TiemposTaller = ProduccionDesarrollo.TiemposTaller(DateTime.Today);
                 foreach (var fila in ProduccionDesarrollo.Consultar("MILI"))
                 {
-                    var trabajo = new Trabajo { Id = fila.Id, Folio = fila.Folio, Nombre = fila.Trabajo, Cliente = fila.Cliente,
+                    var trabajo = new Trabajo { Id = fila.Id, Folio = fila.Folio, Nombre = fila.Trabajo, Cliente = fila.Cliente, Cantidad=fila.Cantidad,
                         Origen = "Mili", Estado = fila.Estado,
                         Responsable = fila.ResponsableId.HasValue ? personal[fila.ResponsableId.Value].FirstOrDefault()?.Nombre ?? fila.Responsable : fila.Responsable,
                         Fecha = fila.FechaEntrega,
@@ -337,11 +363,11 @@ JOIN dbo.Ordenes o ON o.id_orden=t.id_orden WHERE o.estado=N'TERMINADO' AND NULL
             using(var db=new ImpresosBDEntities())
             {
                 datos.Recepcion=db.Database.SqlQuery<RecepcionFila>($@"
-SELECT o.id_orden AS Id,CONVERT(varchar(24),o.numero) AS Folio,o.nombre_trabajo AS Nombre,ISNULL(c.nombre,N'') AS Cliente,
+SELECT o.id_orden AS Id,CONVERT(varchar(24),o.numero) AS Folio,o.nombre_trabajo AS Nombre,ISNULL(c.nombre,N'') AS Cliente, o.cantidad AS Cantidad,
  COALESCE(receptor.nombre COLLATE DATABASE_DEFAULT,o.quien_recibio) AS Capturo, o.hora_solicita AS Hora,o.estado AS Estado,o.prioridad AS Prioridad,o.fecha_solicita AS FechaCaptura,
  b.fecha_entrega AS Entrega, CASE WHEN o.estado=N'DISEÑO' THEN COALESCE(disenador.nombre COLLATE DATABASE_DEFAULT,f.responsable) WHEN o.estado IN(N'IMPRESION',N'MILI',N'TERMINADO')
  THEN COALESCE(pa.alias,u.nombre) WHEN o.estado=N'RECEPCION' THEN COALESCE(receptor.nombre COLLATE DATABASE_DEFAULT,o.quien_recibio) END AS Responsable,
- CASE WHEN o.estado=N'DISEÑO' AND o.tipo_orden=N'LONA/VINIL' THEN N'Plotter' ELSE o.estado END AS Departamento,
+ CASE WHEN o.estado=N'DISEÑO' AND (f.area=N'Plotter' OR (f.area IS NULL AND o.tipo_orden=N'LONA/VINIL')) THEN N'Plotter' ELSE o.estado END AS Departamento,
  CAST(CASE WHEN o.estado=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit) AS Espera,
  CASE WHEN o.estado=N'DISEÑO' THEN COALESCE(dm.Momento,f.ingresada_utc) WHEN o.estado IN(N'IMPRESION',N'MILI',N'TERMINADO') THEN COALESCE(pm.Momento,p.ingreso_utc) END AS MovimientoUtc
 FROM dbo.Ordenes o LEFT JOIN dbo.Clientes c ON c.id_cliente=o.id_cliente
@@ -418,7 +444,8 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             metricas.Children.Clear();contenido.Children.Clear();contenido.ColumnDefinitions.Clear();contenido.RowDefinitions.Clear();
             if(area=="RECEPCION"){Recepcion();return;}
             var activas=Ordenar(datos.Activas.Where(o=>o.Fin==null && o.Estado!="Terminada")).ToList();
-            var listas=Ordenar(datos.Activas.Where(o=>o.Fin.HasValue || o.Estado=="Terminada")).ToList();
+            var listas=datos.Activas.Where(o=>o.Fin.HasValue || o.Estado=="Terminada")
+                .OrderByDescending(o=>o.Fin).ThenBy(o=>o.Riesgo).ThenBy(o=>o.Id).ToList();
             var alertas=Ordenar(activas.Where(Alerta).Concat(listas)).ToList();
             if(area=="DISEÑO")Diseno(activas,alertas);
             else if(area=="IMPRESION")Impresion(activas,listas,alertas);
@@ -454,7 +481,8 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             foreach(var o in Pagina(plotter,1,false))p.Children.Add(FilaCompacta(o,1));
             panel.Children.Add(p);
             var baseDiseno=datos.Cerradas.Where(x=>x.Origen!="Plotter").ToList();
-            Resumen("▤  Productividad del área",new[]{
+            if (pagina % 2 != 0) ProductividadDetallada(quienes,1,1,3,4);
+            else Resumen("▤  Productividad del área",new[]{
                 ResumenDiseno(datos.Medicion),
                 "Terminadas hoy · "+baseDiseno.Count+" diseño gráfico · "+(datos.Cerradas.Count-baseDiseno.Count)+" Plotter",
                 string.Join("   ·   ",ClasificacionDiseno.Tipos.Concat(new[]{"Sin clasificar"}).Select(k=>
@@ -495,7 +523,8 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
                 mili.Count(o=>o.Inicio.HasValue && !o.Fin.HasValue) + " en proceso · " + miliHoy + " terminados hoy · " +
                 mili.Count(o=>!o.Fin.HasValue && o.Riesgo==0) + " vencidos · " + mili.Count(o=>!o.Fin.HasValue && o.Riesgo==2) + " por vencer",
                 Ordenar(mili),2,3,3,2,"#146751",compacta:true);
-            Barras("▤  Productividad por colaborador",colaboradores.Select(n=>{
+            if (pagina % 2 != 0) ProductividadDetallada(colaboradores,2,6,4,3);
+            else Barras("▤  Productividad por colaborador",colaboradores.Select(n=>{
                 var cerradas=datos.Cerradas.Where(o=>Igual(n,o.Responsable)).ToList();
                 var tiempos=datos.TiemposTaller.Where(t=>Igual(n,t.Nombre)).ToList();
                 double impresion=tiempos.Where(t=>t.Area=="IMPRESION").Sum(t=>t.Minutos);
@@ -548,7 +577,8 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             Tabla("➜  Listos para enviar a Recepción",listas,3,0,4,1,"#143F70",compacta:true);
             var personal=datos.Personal.Concat(datos.Productividad.Select(x=>x.Nombre)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var total=datos.Productividad.Sum(x=>x.Equivalente);
-            Barras("▤  Productividad · "+datos.Periodo,personal.Select(n=>{
+            if (pagina % 2 != 0) ProductividadDetallada(personal,0,4,1,7,4);
+            else Barras("▤  Productividad · "+datos.Periodo,personal.Select(n=>{
                 var d=datos.Productividad.FirstOrDefault(x=>Igual(n,x.Nombre));
                 return (n,(decimal)(d?.Equivalente??0),(decimal)total,n+" · "+(d?.Equivalente??0).ToString("0.##")+
                     " eq.   "+(d?.Individuales??0)+" ind. / "+(d?.Compartidas??0)+" comp.");
@@ -580,6 +610,9 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
                 return o;
             });
             Tabla("□  Trabajos por entregar y compromisos",compromisos,0,3,3,3,"#146751");
+            if (pagina % 2 != 0) ProductividadDetallada(datos.Personal,1,0,4,4);
+            else
+            {
             if(verFinanzas)PintarCobros(1,0,2);
             var personal=Seccion("●  Equipo de Recepción",1,2,2,Azul);
             var equipo=new StackPanel{Margin=new Thickness(10,4,8,5)};
@@ -593,8 +626,38 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             }
             if(verFinanzas)equipo.Children.Add(Texto("Notas: "+datos.Notas+" · sin autor verificable",15,"#46627C"));
             personal.Children.Add(equipo);
+            }
             ResumenRecepcion(hoy,activas,riesgos,comprometidas.Count,porEntregar.Count);
             Alertas("!  Compromisos, retrasos y órdenes sin fecha",activas.Where(o=>Alerta(o)||o.Riesgo==1).ToList(),2,0,6);
+        }
+
+        private void ProductividadDetallada(IEnumerable<string> personal, int fila, int columna, int ancho, int capacidad, int alto=1)
+        {
+            var panel = Seccion("▤  Trabajos realizados hoy", fila, columna, ancho, Azul);
+            if (alto > 1) Grid.SetRowSpan(panel,alto);
+            var contenidoDetalle = new StackPanel { Margin = new Thickness(9, 4, 9, 0) };
+            panel.Children.Add(contenidoDetalle);
+            var nombres = personal.Concat(detalleDiario.Select(d => d.Nombre)).Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n).ToList();
+            var registros = nombres.SelectMany(nombre =>
+            {
+                var trabajos = detalleDiario.Where(d => Igual(d.Nombre,nombre)).OrderByDescending(d => d.Fecha).ToList();
+                int acreditados = trabajos.Where(d => d.Acredita).Select(d => d.Orden).Distinct().Count();
+                var encabezado = nombre + " · " + acreditados + " trabajos";
+                return trabajos.Count == 0 ? new[] { encabezado + " · sin actividad registrada" } :
+                    trabajos.Select(t => DatosVisibles(new[]{encabezado, "#"+t.Folio,
+                        area=="RECEPCION" && privado ? "Pedido reservado" : t.Descripcion,
+                        t.Cantidad.HasValue ? t.Cantidad+" pzas." : null, t.Area, t.Actividad, t.Medida,
+                        t.Minutos.HasValue ? t.Minutos+" min" : null}));
+            }).ToList();
+            if (registros.Count == 0) contenidoDetalle.Children.Add(Texto("Sin actividad registrada",18,Tinta,true));
+            foreach (var linea in registros.Skip((pagina/2 % Math.Max(1,(registros.Count+capacidad-1)/capacidad))*capacidad).Take(capacidad))
+            {
+                var texto = Texto(linea, 17, Tinta, true);
+                texto.TextWrapping=TextWrapping.Wrap;
+                texto.ToolTip=linea;
+                contenidoDetalle.Children.Add(texto);
+            }
         }
 
         private void ResumenRecepcion(List<RecepcionFila> hoy,List<Trabajo> activas,int riesgos,int comprometidas,int porEntregar)
@@ -643,7 +706,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
                 texto.TextTrimming=TextTrimming.CharacterEllipsis;cuerpo.Children.Add(texto);
                 if(cobros.ConceptosNota.TryGetValue(doc.NotaId,out string concepto)&&!string.IsNullOrWhiteSpace(concepto))
                     cuerpo.Children.Add(Linea(concepto,15));
-                var saldo=Texto(doc.Original.ToString("C2",ConsultaCobranza.Cultura)+" · Saldo "+doc.Saldo.ToString("C2",ConsultaCobranza.Cultura)+" · "+plazo,15,"#46627C");
+                var saldo=Texto(plazo,15,"#46627C");
                 saldo.TextTrimming=TextTrimming.CharacterEllipsis;cuerpo.Children.Add(saldo);
             }
         }
@@ -740,6 +803,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             borde.Child=Texto(indicador.Texto,15,Blanco,true);
             return borde;
         }
+        private static string CantidadVisible(Trabajo o) => o.Cantidad.HasValue ? o.Cantidad + " pzas." : "Cantidad sin registrar";
         private string FolioVisible(Trabajo o)=>(o.Origen=="Plotter"?"PLOTTER ":"")+"#"+o.Folio;
         private UIElement FilaCompacta(Trabajo o,int ancho)
         {
@@ -747,7 +811,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             var plazo=EtiquetaPlazo(o);DockPanel.SetDock(plazo,Dock.Right);fila.Children.Add(plazo);
             var entrega=Linea(Fecha(o),16,true);
             entrega.Margin=new Thickness(5,4,2,0);DockPanel.SetDock(entrega,Dock.Right);fila.Children.Add(entrega);
-            var titulo=Linea(DatosVisibles(new[]{FolioVisible(o),NombreVisible(o),ancho>=2?ClienteVisible(o):null,
+            var titulo=Linea(DatosVisibles(new[]{FolioVisible(o),NombreVisible(o),CantidadVisible(o),ancho>=2?ClienteVisible(o):null,
                 ancho>=2?o.Origen:null,ancho>=2?o.Responsable:null,ancho>=2?o.Maquina:null,ancho>=2?Antiguedad(o):null,
                 ancho>=2?EtiquetaEstado(o):null}),16,true);
             titulo.Margin=new Thickness(0,4,0,0);fila.Children.Add(titulo);
@@ -761,7 +825,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             var fila=new DockPanel{Margin=new Thickness(8,1,8,1),LastChildFill=true,Height=57};
             var plazo=EtiquetaPlazo(o);DockPanel.SetDock(plazo,Dock.Right);fila.Children.Add(plazo);
             var texto=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
-            texto.Children.Add(Linea(FolioVisible(o)+"  "+NombreVisible(o),18,true));
+            texto.Children.Add(Linea(FolioVisible(o)+"  "+NombreVisible(o)+" · "+CantidadVisible(o),18,true));
             texto.Children.Add(Linea(DatosVisibles(new[]{o.Tipo,ClienteVisible(o),area=="RECEPCION"?o.Origen:o.Responsable,o.Maquina}),15));
             texto.Children.Add(Linea(DatosVisibles(new[]{"Entrega "+Fecha(o),Antiguedad(o),o.Disponibilidad??EtiquetaEstado(o),
                 area=="RECEPCION"?o.Responsable:o.Origen,o.Prioridad}),15));
@@ -815,7 +879,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             return datos.Skip(fija?0:pagina%paginas*capacidad).Take(capacidad);
         }
         private static IOrderedEnumerable<Trabajo> Ordenar(IEnumerable<Trabajo> datos)=>
-                        datos.OrderBy(o=>o.Riesgo<=1?o.Riesgo:o.RiesgoOperativo?2:o.Riesgo+1)
+                        datos.OrderBy(o=>o.Riesgo)
                 .ThenBy(o=>o.Fecha??DateTime.MaxValue).ThenByDescending(o=>o.Urgente)
                 .ThenBy(o=>o.Ingreso??DateTime.MaxValue).ThenBy(o=>o.Id);
 
@@ -841,6 +905,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
         }
         internal sealed class Trabajo
         {
+            internal int? Cantidad;
             internal int Id;
             internal string Folio,Nombre,Cliente,Estado,Responsable,Prioridad,Origen,Tipo,Maquina,Bloqueo,Disponibilidad;
             internal DateTime? Movimiento;
@@ -892,7 +957,8 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             public DateTime? MovimientoUtc{get;set;}
             internal DateTime? Captura=>FlujoDisenoPruebas.LeerFecha(FechaCaptura?.Split('T',' ')[0]);
             internal int? HoraDelDia=>DateTime.TryParse(Hora,ConsultaCobranza.Cultura,DateTimeStyles.None,out var hora)?hora.Hour:(int?)null;
-            internal Trabajo Trabajo=>new Trabajo{Id=Id,Folio=Folio,Nombre=Nombre,Cliente=Cliente,Estado=Estado,
+            public int? Cantidad {get;set;}
+            internal Trabajo Trabajo=>new Trabajo{Id=Id,Folio=Folio,Nombre=Nombre,Cliente=Cliente,Estado=Estado, Cantidad=Cantidad,
                 Origen=Departamento,Responsable=Responsable,Prioridad=Prioridad,Fecha=FlujoDisenoPruebas.LeerFecha(Entrega),
                 Ingreso=Captura,Movimiento=MovimientoUtc.HasValue?DateTime.SpecifyKind(MovimientoUtc.Value,DateTimeKind.Utc).ToLocalTime():(DateTime?)null,
                 Bloqueo=Espera?"Autorización del cliente":null};

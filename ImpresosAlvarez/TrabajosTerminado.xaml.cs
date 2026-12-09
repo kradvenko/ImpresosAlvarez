@@ -98,36 +98,20 @@ namespace ImpresosAlvarez
         {
             if (!Validar(!corregir)) return;
             var f=Seleccion;
-            if (string.IsNullOrWhiteSpace(f.fecha_inicio)) { Aviso.Text="Primero inicia el trabajo."; return; }
+            if (!corregir && string.IsNullOrWhiteSpace(f.fecha_inicio)) { Aviso.Text="Primero inicia el trabajo."; return; }
             if (corregir && (!Encargado || !f.Fila.Fin.HasValue)) { Aviso.Text="Selecciona una finalización del flujo actual."; return; }
             if(!corregir && !string.IsNullOrWhiteSpace(f.fecha_fin)) { Aviso.Text="El trabajo ya está finalizado."; return; }
             try
             {
-                if (f.Fila.Version==null)
-                {
-                    if(corregir || f.Anterior?.id_terminado==null) return;
-                    if(MessageBox.Show(this,"¿Finalizar el registro histórico de Terminado?","Terminado",MessageBoxButton.YesNo)!=MessageBoxResult.Yes) return;
-                    using(var db=new ImpresosBDEntities())
-                    using(var tx=db.Database.BeginTransaction())
-                    {
-                        int n=db.Database.ExecuteSqlCommand(@"
-UPDATE t SET fecha_fin=@p2,hora_fin=@p3 FROM dbo.Terminado t
-JOIN dbo.Ordenes o WITH(UPDLOCK,HOLDLOCK) ON o.id_orden=t.id_orden
-WHERE t.id_terminado=@p1 AND o.id_orden=@p0 AND o.estado=N'TERMINADO'
-AND NULLIF(LTRIM(RTRIM(t.fecha_fin)),N'') IS NULL;",f.Fila.Id,f.Anterior.id_terminado.Value,
-                            DateTime.Today.ToShortDateString(),DateTime.Now.ToString("HH:mm:ss"));
-                        if(n!=1){Aviso.Text="El registro cambió. Actualiza la lista.";return;}
-                        tx.Commit();
-                    }
-                }
-                else if(!DialogoFinalizacion(f.Fila,corregir)) return;
+                if (!DialogoFinalizacion(f,corregir)) return;
                 Cambio(corregir?"Participantes corregidos.":"Trabajo finalizado. Puedes enviarlo a Recepción.");
             }
             catch(Exception ex){Aviso.Text=ex.GetBaseException().Message;}
         }
 
-        private bool DialogoFinalizacion(Fila f,bool corregir)
+        private bool DialogoFinalizacion(Trabajo trabajo,bool corregir)
         {
+            var f = trabajo.Fila;
             var ventana=new Window{Owner=this,Title=(corregir?"Corregir participantes":"Finalizar trabajo")+" · #"+f.Folio,
                 Width=720,Height=600,MinWidth=580,MinHeight=455,WindowStartupLocation=WindowStartupLocation.CenterOwner};
             var panel=new DockPanel{Margin=new Thickness(14)};
@@ -156,7 +140,8 @@ AND NULLIF(LTRIM(RTRIM(t.fecha_fin)),N'') IS NULL;",f.Fila.Id,f.Anterior.id_term
 
             var filas=new StackPanel();
             panel.Children.Add(new ScrollViewer{Content=filas,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-            var previas=ProduccionDesarrollo.ActividadesTerminadas(f.Id,DateTime.Today,DateTime.Today);
+            var previas=corregir ? ProduccionDesarrollo.ActividadesTerminadas(f.Id,DateTime.Today,DateTime.Today) :
+                new List<ProduccionDesarrollo.ActividadParticipante>();
             var personas=ProduccionDesarrollo.ParticipantesTerminado();
             var sugerencias=new[]{"Corte","Doblado","Engrapado","Empastado","Laminado","Suajado","Empacado","Bastilla","Ojillos","Montaje"};
             var entradas=new Dictionary<int,Tuple<DockPanel,CheckBox,ComboBox,string>>();
@@ -185,7 +170,17 @@ AND NULLIF(LTRIM(RTRIM(t.fecha_fin)),N'') IS NULL;",f.Fila.Id,f.Anterior.id_term
                 {
                     var actividades=entradas.Where(p=>p.Value.Item2.IsChecked==true).ToDictionary(p=>p.Key,
                         p=>p.Value.Item3.Text.Split(';').Select(a=>a.Trim()).Where(a=>a.Length>0).ToArray());
-                    if(!ProduccionDesarrollo.GuardarTerminado(f,Actor,registrador,actividades,notas.Text,corregir))
+                    bool guardado;
+                    if (!corregir && f.Version == null && trabajo.Anterior?.id_terminado is int legado)
+                    {
+                        var dia = FlujoDisenoPruebas.LeerFecha(trabajo.fecha_inicio);
+                        DateTime? inicio = dia.HasValue && DateTime.TryParse(trabajo.hora_inicio, FlujoDisenoPruebas.Cultura,
+                            System.Globalization.DateTimeStyles.NoCurrentDateDefault, out var hora) ?
+                            dia.Value.Add(hora.TimeOfDay).ToUniversalTime() : (DateTime?)null;
+                        guardado = ProduccionDesarrollo.GuardarTerminadoHistorico(f,Actor,registrador,actividades,notas.Text,legado,inicio);
+                    }
+                    else guardado = ProduccionDesarrollo.GuardarTerminado(f,Actor,registrador,actividades,notas.Text,corregir);
+                    if(!guardado)
                     { aviso.Text="El registro cambió. Cierra esta ventana y vuelve a seleccionar el folio."; return; }
                     ventana.DialogResult=true;
                 }
@@ -291,7 +286,10 @@ AND NULLIF(LTRIM(RTRIM(t.fecha_fin)),N'') IS NULL;",f.Fila.Id,f.Anterior.id_term
             var buscar=tbBuscar.Text.Trim().TrimStart('#');
             var visibles=filas.Where(f=>(VerArchivadas.IsChecked==true?f.Fila.Fin.HasValue:f.Fila.Etapa==Area)&&
                 MaterialesDesarrollo.CoincideMaterial(buscar,f.numero,f.Cliente,f.nombre_trabajo))
-                .OrderBy(f=>!string.IsNullOrWhiteSpace(f.fecha_fin)).ThenBy(f=>f.Fila.Riesgo).ThenByDescending(f=>f.Prioridad=="URGENTE").ThenBy(f=>f.Fila.Id).ToList();
+                .OrderBy(f=>string.IsNullOrWhiteSpace(f.fecha_fin))
+                .ThenByDescending(f=>f.Fila.Fin ?? FlujoDisenoPruebas.LeerFecha(f.fecha_fin))
+                .ThenBy(f=>SemaforoEntrega.Calcular(f.Fila.FechaEntrega,false).Orden)
+                .ThenBy(f=>f.Fila.FechaEntrega ?? DateTime.MaxValue).ThenByDescending(f=>f.Prioridad=="URGENTE").ThenBy(f=>f.Fila.Id).ToList();
             dgTrabajos.ItemsSource=visibles;
             dgTrabajos.SelectedItem=visibles.FirstOrDefault(f=>f.Fila.Id==id)??(visibles.Count==1?visibles[0]:null);
         }
