@@ -143,8 +143,6 @@ namespace ImpresosAlvarez
             }
 
             Fila("NOTAS", Unir(o.otros_4, o.notas_recepcion));
-            Fila("COTIZACIÓN / ANTICIPO / COSTO ANTERIOR",
-                Unir(o.total?.ToString("0.##"), o.anticipo?.ToString("0.##"), o.costo_anterior?.ToString("0.##")));
             foreach (var dato in adicionales) Fila("DETALLE", dato);
             if (EntornoAprobado.EsAislado)
             {
