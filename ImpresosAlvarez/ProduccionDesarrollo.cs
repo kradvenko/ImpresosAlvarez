@@ -13,11 +13,14 @@ namespace ImpresosAlvarez
         internal const string Mili = "MILI";
         internal static readonly string[] ProcesosMili = { "Foliado", "Perforado", "Marca de doblez", "Combinación de procesos", "Otros" };
         internal static bool EsJefe(Usuarios u) => u?.tipo == Jefe;
-        internal static bool PuedeOperar(Usuarios u, string area) => u != null &&
-            (u.tipo=="ADMIN" || u.tipo==(area==Mili?"IMPRESION":area) || ((EsJefe(u) || u.tipo=="TALLER") && (area=="IMPRESION" || area==Mili || area=="TERMINADO")));
+        internal static bool EsPerfilTaller(Usuarios u) =>
+            u != null && (EsJefe(u) || u.tipo == "TALLER" || u.tipo == "IMPRESION" || u.tipo == "TERMINADO");
 
-        internal static bool PuedeOperarMili(Usuarios u) => PuedeOperar(u, Mili) &&
-            (u.tipo == "ADMIN" || EsJefe(u) || AccesosAreaDesarrollo.EsSesionCompartida(u) || Personal(Mili).Any(p => p.Id == u.id_usuario));
+        internal static bool PuedeOperar(Usuarios u, string area) =>
+            (area == "IMPRESION" || area == Mili || area == "TERMINADO") &&
+            (u?.tipo == "ADMIN" || EsPerfilTaller(u));
+
+        internal static bool PuedeOperarMili(Usuarios u) => PuedeOperar(u, Mili);
 
         internal static bool PuedeTransferir(Usuarios u, string origen) => u != null &&
             (u.tipo == "ADMIN" || u.tipo == "RECEPCION" ||
@@ -354,8 +357,6 @@ SELECT @cambio;";
             ValidarTerminado(actor);
             if (!Personal("TERMINADO").Any(p=>p.Id==registrador))
                 throw new InvalidOperationException("Selecciona quién registra la finalización.");
-            if (corregir && !(EsJefe(actor) || actor.tipo=="ADMIN"))
-                throw new InvalidOperationException("Las correcciones requieren Jefatura o Administración.");
             var permitidos=ParticipantesTerminado();
             if (actividades.Count==0 || actividades.Any(p=>!permitidos.Any(q=>q.Id==p.Key) ||
                 p.Value.Length==0 || p.Value.Any(a=>string.IsNullOrWhiteSpace(a)||a.Length>50)))

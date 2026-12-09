@@ -147,7 +147,7 @@ namespace ImpresosAlvarez
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            btnCancelarOrden.Visibility=PuedeCancelar((Owner as MainWindow)?.CurrentUser)?Visibility.Visible:Visibility.Collapsed;
+            btnCancelarOrden.Visibility=PuedeCancelar(MainWindow.MenuDelModulo(this)?.CurrentUser)?Visibility.Visible:Visibility.Collapsed;
             using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
             {
                 _clientes = dbContext.Clientes.ToList();
@@ -189,7 +189,7 @@ namespace ImpresosAlvarez
                     String idorden = dgOrdenes.SelectedItem.GetType().GetProperty("id_orden").GetValue(dgOrdenes.SelectedItem, null).ToString();
                     Ordenes f = dbContext.Ordenes.Where(F => F.id_orden.ToString() == idorden).First();
 
-                    var usuario = (Owner as MainWindow)?.CurrentUser;
+                    var usuario = MainWindow.MenuDelModulo(this)?.CurrentUser;
                     if (usuario?.tipo != "ADMIN" && usuario?.tipo != "RECEPCION") return;
                     var editor = new NuevaOrden(f.id_orden, usuario) { Owner = Owner ?? this };
                     editor.Closed+=(s,args)=>{if(IsLoaded && editor.OrdenGuardada)BuscarOrdenes();};
@@ -241,7 +241,7 @@ SELECT (SELECT COUNT(*) FROM dbo.MovimientoMaterialPruebas WHERE id_orden=@p0) A
 
         private void CancelarOrden_Click(object sender,RoutedEventArgs e)
         {
-            var actor=(Owner as MainWindow)?.CurrentUser;
+            var actor=MainWindow.MenuDelModulo(this)?.CurrentUser;
             if(!PuedeCancelar(actor))return;
             object item=dgOrdenes.SelectedItem;
             if(!(item?.GetType().GetProperty("id_orden")?.GetValue(item) is int id))

@@ -13,6 +13,7 @@ namespace ImpresosAlvarez
         internal string Etapa { get; private set; }
         internal readonly List<Renglon> Diseno = new List<Renglon>();
         internal readonly List<Renglon> Impresion = new List<Renglon>();
+        internal readonly List<Renglon> Mili = new List<Renglon>();
         internal readonly List<Renglon> Terminado = new List<Renglon>();
         internal readonly List<Renglon> PorEntregar = new List<Renglon>();
         internal readonly List<Renglon> Entrega = new List<Renglon>();
@@ -149,7 +150,7 @@ ORDER BY m.id_movimiento DESC;",c))
                         else if(Texto(r,0)=="MILI")
                         {
                             fila.Detalle = "Mili · " + fila.Detalle;
-                            Agregar(Impresion,fila);
+                            Agregar(Mili,fila);
                         }
                         else if(Texto(r,0)=="TERMINADO") cierre=fila;
                     }
@@ -167,7 +168,7 @@ ORDER BY m.id_movimiento DESC;",c))
                             var evento = Asignacion(accion,Texto(r,2),Texto(r,3),Instante(r,4));
                             evento.Detalle = "Mili · " + evento.Detalle;
                             if (string.IsNullOrWhiteSpace(evento.Usuario)) evento.Usuario=Texto(r,6);
-                            Agregar(Impresion,evento);
+                            Agregar(Mili,evento);
                         }
                         else if (accion=="Terminar" || accion=="Corregir participantes")
                         {
@@ -217,7 +218,8 @@ ORDER BY m.id_movimiento DESC;",c))
                         var fila = new Renglon { Usuario = Texto(r,6), FechaInicio = Instante(r,3), FechaFin = Instante(r,4),
                             Fecha = Instante(r,2), Detalle = "Traslado administrativo " + origen + " → " + destino + " · " + Texto(r,5) };
                         if (origen=="DISEÑO" || origen=="PLOTTER") Agregar(Diseno,fila);
-                        else if (origen=="IMPRESION" || origen=="MILI") Agregar(Impresion,fila);
+                        else if (origen=="IMPRESION") Agregar(Impresion,fila);
+                        else if (origen=="MILI") Agregar(Mili,fila);
                         else if (origen=="TERMINADO") Agregar(Terminado,fila);
                         else if (destino=="POR ENTREGAR") Agregar(PorEntregar,fila);
                     }

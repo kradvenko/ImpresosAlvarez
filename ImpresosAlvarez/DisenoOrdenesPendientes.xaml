@@ -129,7 +129,6 @@
                 <TextBox x:Name="Motivo" Width="165" Margin="0,0,8,0" MaxLength="200" Padding="5,3"
                          ToolTip="Motivo obligatorio para reasignar o desasignar"/>
                 <Button x:Name="MaterialesFolio" Content="Materiales del folio" Click="Materiales_Click"/>
-                <Button x:Name="EnviarMili" Content="Enviar a Mili" Tag="MILI" Click="EnviarSiguiente_Click" Visibility="Collapsed"/>
                 <Button x:Name="EnviarSiguiente" Content="Enviar al siguiente proceso" Click="EnviarSiguiente_Click"
                         ToolTipService.ShowOnDisabled="True"/>
             </WrapPanel>

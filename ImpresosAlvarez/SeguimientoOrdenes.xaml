@@ -607,21 +607,24 @@
 
         <Grid Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
-                <ColumnDefinition Width="*"></ColumnDefinition>
+                <ColumnDefinition Width="1.55*"></ColumnDefinition>
+                <ColumnDefinition Width="1.25*"></ColumnDefinition>
+                <ColumnDefinition Width=".38*"></ColumnDefinition>
+                <ColumnDefinition Width="1.55*"></ColumnDefinition>
+                <ColumnDefinition Width="1.25*"></ColumnDefinition>
+                <ColumnDefinition Width=".38*"></ColumnDefinition>
+                <ColumnDefinition Width="1.55*"></ColumnDefinition>
+                <ColumnDefinition Width="1.25*"></ColumnDefinition>
+                <ColumnDefinition Width=".38*"></ColumnDefinition>
+                <ColumnDefinition Width="1.55*"></ColumnDefinition>
+                <ColumnDefinition Width="1.25*"></ColumnDefinition>
+                <ColumnDefinition Width=".38*"></ColumnDefinition>
+                <ColumnDefinition Width="1.55*"></ColumnDefinition>
+                <ColumnDefinition Width="1.25*"></ColumnDefinition>
+                <ColumnDefinition Width=".38*"></ColumnDefinition>
+                <ColumnDefinition Width="1.55*"></ColumnDefinition>
+                <ColumnDefinition Width="1.25*"></ColumnDefinition>
+                <ColumnDefinition Width=".38*"></ColumnDefinition>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"></RowDefinition>
@@ -629,9 +632,14 @@
             </Grid.RowDefinitions>
 
             <Label Grid.Column="0" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Diseño</Label>
-            <Button x:Name="btnEnviarDiseno" Grid.Column="1" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarDiseno_Click">Mover orden</Button>
+            <Button x:Name="btnEnviarDiseno" Grid.Column="1" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarDiseno_Click" Content="Enviar">
+                <Button.ContextMenu><ContextMenu>
+                    <MenuItem Header="Enviar a Diseño gráfico" Click="EnviarDisenoGrafico_Click"/>
+                    <MenuItem Header="Enviar a Plotter" Click="EnviarPlotter_Click"/>
+                </ContextMenu></Button.ContextMenu>
+            </Button>
             <Image x:Name="imgDiseno" Source="Icons/star.png" Grid.Column="2" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgDiseno" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="0" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid x:Name="dgDiseno" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="0" Grid.Row="1" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>                    
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
@@ -640,9 +648,9 @@
             </DataGrid>
 
             <Label Grid.Column="3" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Impresión</Label>
-            <Button x:Name="btnEnviarImpresion" ToolTip="Enviar a Taller / Impresión" Grid.Column="4" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarImpresion_Click">Enviar</Button>
+            <Button x:Name="btnEnviarImpresion" ToolTip="Enviar a Impresión" Grid.Column="4" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarImpresion_Click">Enviar</Button>
             <Image x:Name="imgImpresion" Source="Icons/star.png" Grid.Column="5" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgImpresion" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="3" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <DataGrid x:Name="dgImpresion" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="3" Grid.Row="1" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
@@ -650,10 +658,21 @@
                 </DataGrid.Columns>
             </DataGrid>
 
-            <Label Grid.Column="6" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Terminado</Label>
-            <Button x:Name="btnEnviarTerminado" Grid.Column="7" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarTerminado_Click">Enviar</Button>
-            <Image x:Name="imgTerminado" Source="Icons/star.png" Grid.Column="8" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgTerminado" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="6" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <Label Grid.Column="6" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Mili</Label>
+            <Button x:Name="btnEnviarMili" ToolTip="Enviar a Mili" Grid.Column="7" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarMili_Click">Enviar</Button>
+            <Image x:Name="imgMili" Source="Icons/star.png" Grid.Column="8" MaxHeight="40" Visibility="Hidden"></Image>
+            <DataGrid x:Name="dgMili" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="6" Grid.Row="1" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+                <DataGrid.Columns>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
+                    <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Fin" Binding="{Binding Path=FechaFin}" Width="*"></DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Label Grid.Column="9" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Terminado</Label>
+            <Button x:Name="btnEnviarTerminado" Grid.Column="10" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarTerminado_Click">Enviar</Button>
+            <Image x:Name="imgTerminado" Source="Icons/star.png" Grid.Column="11" MaxHeight="40" Visibility="Hidden"></Image>
+            <DataGrid x:Name="dgTerminado" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="9" Grid.Row="1" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha Inicio" Binding="{Binding Path=FechaInicio}" Width="*"></DataGridTextColumn>
@@ -666,10 +685,14 @@
                 </DataGrid.RowStyle>
             </DataGrid>
 
-            <Label Grid.Column="9" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Por entregar</Label>
-            <Button x:Name="btnEnviarPorEntregar" Grid.Column="10" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarPorEntregar_Click">Enviar</Button>
-            <Image x:Name="imgPorEntregar" Source="Icons/star.png" Grid.Column="11" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgPorEntregar" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="9" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <Label Grid.Column="12" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Por entregar</Label>
+            <Button x:Name="btnEnviarPorEntregar" Grid.Column="13" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarPorEntregar_Click" Content="Enviar">
+                <Button.ContextMenu><ContextMenu>
+                    <MenuItem Header="Devolver a Recepción" Click="EnviarRecepcion_Click"/>
+                </ContextMenu></Button.ContextMenu>
+            </Button>
+            <Image x:Name="imgPorEntregar" Source="Icons/star.png" Grid.Column="14" MaxHeight="40" Visibility="Hidden"></Image>
+            <DataGrid x:Name="dgPorEntregar" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="12" Grid.Row="1" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>                    
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha" Binding="{Binding Path=Fecha}" Width="*"></DataGridTextColumn>
                 </DataGrid.Columns>
@@ -677,17 +700,17 @@
 
             
 
-            <Label Grid.Column="12" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Entrega</Label>
-            <Button x:Name="btnEnviarEntrega" Grid.Column="13" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarEntrega_Click">Enviar</Button>
-            <Image x:Name="imgEntrega" Source="Icons/star.png" Grid.Column="14" MaxHeight="40" Visibility="Hidden"></Image>
-            <DataGrid x:Name="dgEntrega" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="12" Grid.Row="3" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
+            <Label Grid.Column="15" Grid.Row="0" Style="{StaticResource LabelBoldBlack}">Entrega</Label>
+            <Button x:Name="btnEnviarEntrega" Grid.Column="16" Grid.Row="0" Style="{StaticResource btnInterfaz04}" Click="btnEnviarEntrega_Click">Enviar</Button>
+            <Image x:Name="imgEntrega" Source="Icons/star.png" Grid.Column="17" MaxHeight="40" Visibility="Hidden"></Image>
+            <DataGrid x:Name="dgEntrega" MinColumnWidth="60" MouseDoubleClick="DetalleHistorial_Click" Grid.Column="15" Grid.Row="1" Grid.ColumnSpan="3" AutoGenerateColumns="False" IsReadOnly="True">
                 <DataGrid.Columns>
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Usuario" Binding="{Binding Path=Usuario}" Width="*"></DataGridTextColumn>
                     <DataGridTextColumn ElementStyle="{StaticResource TextoHistorial}" Header="Fecha" Binding="{Binding Path=Fecha}" Width="*"></DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
 
-            <Grid x:Name="gEntrega" Grid.Column="12" Grid.Row="0" Grid.ColumnSpan="3" Grid.RowSpan="3" Background="AliceBlue" Visibility="Visible">
+            <Grid x:Name="gEntrega" Grid.Column="15" Grid.Row="0" Grid.ColumnSpan="3" Grid.RowSpan="3" Background="AliceBlue" Visibility="Hidden">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"></ColumnDefinition>
                     <ColumnDefinition Width="*"></ColumnDefinition>

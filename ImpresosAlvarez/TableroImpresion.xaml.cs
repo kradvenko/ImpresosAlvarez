@@ -30,7 +30,7 @@ namespace ImpresosAlvarez
 
         private async void Cargado(object sender,RoutedEventArgs e)
         {
-            var principal=Owner as MainWindow ?? (Owner as TablerosAreas)?.Owner as MainWindow;
+            var principal=MainWindow.MenuDelModulo(this) ?? (Owner is TablerosAreas areas ? MainWindow.MenuDelModulo(areas) : null);
             if(!ProduccionDesarrollo.PuedeOperar(principal?.CurrentUser,"IMPRESION") ||
                 !AccesosAreaDesarrollo.Vigente(principal.CurrentUser)){Close();return;}
             FlujoDisenoPruebas.OrdenesActualizadas+=Cambio;

@@ -40,7 +40,7 @@ namespace ImpresosAlvarez
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            if (actor == null) actor = (Owner as MainWindow)?.CurrentUser;
+            if (actor == null) actor = MainWindow.MenuDelModulo(this)?.CurrentUser;
             if (!AutoridadVigente) { Close(); return; }
             if (EsMili)
             {

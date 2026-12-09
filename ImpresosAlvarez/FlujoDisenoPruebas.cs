@@ -593,7 +593,7 @@ SELECT 1;";
             if(rutaNueva!=null && (elegido==null || SiguienteProceso(orden,elegido)!=destino))return false;
             string obligatorio=SiguienteProceso(orden,existente);
             // Recepción controla la entrada; cada área respeta los procesos ya acordados.
-            if(!redirigirOriginal && origen=="DISEÑO" && !plotter && destino!="MILI" && obligatorio!=null && obligatorio!=destino)
+            if(!redirigirOriginal && origen=="DISEÑO" && elegido==null && obligatorio!=null && obligatorio!=destino)
                 throw new InvalidOperationException("La orden debe pasar primero por " + obligatorio + ".");
             string campoFecha=destino=="MILI"?"":destino=="IMPRESION"?",inicio_impresion=@fecha":destino=="TERMINADO"?",inicio_terminado=@fecha":",inicio_por_entregar=@fecha";
 
@@ -608,7 +608,7 @@ SELECT 1;";
                     cmd.Parameters.Add("@usuario", SqlDbType.Int).Value = usuario.id_usuario;
                     cmd.Parameters.Add("@origen", SqlDbType.NVarChar, 20).Value = origen;
                     cmd.Parameters.Add("@destino", SqlDbType.NVarChar, 20).Value = destino;
-                    cmd.Parameters.Add("@plan",SqlDbType.NVarChar,200).Value=(object)(existente==null || (origen=="IMPRESION" || plotter || origen=="DISEÑO" && destino=="MILI") && elegido!=null && obligatorio!=destino ? elegido : null)??DBNull.Value;
+                    cmd.Parameters.Add("@plan",SqlDbType.NVarChar,200).Value=(object)(existente==null || elegido!=null && obligatorio!=destino ? elegido : null)??DBNull.Value;
                     cmd.Parameters.Add("@recepcion",SqlDbType.Bit).Value=usuario.tipo=="RECEPCION"||usuario.tipo=="ADMIN";
                     cmd.Parameters.Add("@redirigirOriginal",SqlDbType.Bit).Value=redirigirOriginal;
                     cmd.Parameters.Add("@plotter",SqlDbType.Bit).Value=plotter;

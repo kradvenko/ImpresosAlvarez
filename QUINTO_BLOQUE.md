@@ -31,6 +31,27 @@
 | 21. Estabilidad | Se repitió la regresión en ADATA. Los tres paneles devolvieron el control de la interfaz en menos de 0.1 ms al iniciar la lectura. Se simularon 15 guardados simultáneos por cada familia de folios. |
 | 22. Ventanas independientes | Se verificaron dos ventanas de Nueva Orden, Ctrl+M, conservación de borradores, apertura y cierre independiente de módulos. Los accesos y la modalidad fiscal de Carlos se conservan. |
 
+## Correcciones de las pruebas del quinto bloque
+
+Base de esta revisión `edec040`. El punto anterior `ab5ff63` sigue en su rama independiente.
+
+| Corrección | Resultado |
+| --- | --- |
+| 1. Seguimiento en Recepción | Se recuperó Enviar por área y se agregó Mili con historial propio. Recepción y Administración reutilizan el traslado administrativo sin exigir cierre ni responsable. Diseño usa el tipo de orden como destino habitual. Su menú contextual permite elegir explícitamente Diseño gráfico o Plotter. En Por entregar se puede devolver a la bandeja de Recepción desde el menú contextual. Se pulsaron los cinco botones principales con el perfil de Recepción. |
+| 2. Botón de Diseño | Se retiró Enviar a Mili del panel operativo. Mili sigue en Enviar al siguiente proceso. |
+| 3. Destinos de Diseño | Se verificaron Impresión, Mili, Terminado y Por entregar desde el diálogo de Seguimiento. Plotter ofreció Terminado y Por entregar. Se conservan los controles operativos, el historial y la ruta de archivos. |
+| 4. Destinos de Impresión | El selector ofrece Mili, Terminado y Por entregar. Mili ofrece Terminado y Por entregar. Terminado envía a Por entregar. Se confirmó cada destino desde su diálogo y se verificaron las respuestas en la base aislada. |
+| 5. Actividades de Terminado | Las casillas conservan su catálogo dinámico y cada participante tiene un campo de texto. Se registraron tres actividades libres de dos personas, se corrigió una y se comprobó el reparto del 100%. El panel operativo conserva la privacidad de porcentajes e importes. |
+| 6. Ventanas de Recepción | La propiedad WPF Owner ligaba el orden visual de los módulos al menú. Las ventanas operativas son independientes y mantienen la referencia de sesión por separado. Los diálogos modales conservan su propietario. Nueva Orden, Notas Pendientes y Seguimiento se activaron sin minimizar y conservaron el borrador. Ctrl+M se comprobó. |
+| 7. Facultades compartidas | Impresión, Terminado y Jefatura abrieron los paneles independientes de Impresión, Mili y Terminado con sus perfiles. Se comprobó que Administración y Contabilidad permanecen fuera de esos perfiles. Se probaron también las sesiones de Recepción, Diseño y Administración. |
+| 8. PDF de LONA/VINIL | Se reutilizó `Imagenes/FormatoOrdenLonaVinil.pdf`, con sus encabezados negros, recuadros y casillas. Los siete ejemplos ficticios se generaron y revisaron en carta de una página. Los materiales omitidos dejan espacio para los datos y observaciones. La captura digital, la nomenclatura y el generador de rutas se conservaron. |
+
+En adelante, Administración dispone de las mejoras operativas de todas las áreas. Recepción dispone de las de su área y Diseño de las de Diseño gráfico y Plotter. Impresión, Terminado y Jefatura de Producción comparten las facultades operativas de Impresión, Mili y Terminado. Estas facultades conservan los límites de destino de cada proceso y los permisos de finanzas y bonos.
+
+La compilación Release registró **0 errores y 134 advertencias**, el mismo total que `edec040`. Los ensayos se ejecutaron desde ADATA contra `ImpresosBD_Integracion_QuintoFolios` en LocalDB. Se consultaron los cuatro tableros y la evidencia diaria. Las pruebas previas de folios simultáneos se mantienen como referencia. Esta revisión conserva los scripts 150 y 160 tal como fueron ejecutados en desarrollo y deja ambos pendientes en producción. Drive conserva los mismos dos archivos.
+
+Para revertir la aplicación de pruebas, dirigir el acceso habitual a `D:/ImpresosAlvarez_Desarrollo/verificacion/Bloque4_41f35c0/Pruebas_QuintoBloque_Etapa2_r2/ImpresosAlvarez.exe` o compilar `edec040`. Esta reversión de la corrección no requiere restaurar la base ni retirar los scripts 150 y 160.
+
 ## SQL y publicación
 
 Orden exacto: SQL/150_CapturaYEdicionOrdenes.sql y luego SQL/160_BonosOperativos.sql.

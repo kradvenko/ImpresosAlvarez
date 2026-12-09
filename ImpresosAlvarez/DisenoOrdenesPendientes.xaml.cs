@@ -112,7 +112,7 @@ namespace ImpresosAlvarez
             consultando = true;
             try
             {
-                var usuario=(Owner as MainWindow)?.CurrentUser;
+                var usuario=MainWindow.MenuDelModulo(this)?.CurrentUser;
                 var lectura=await Task.Run(() => new { Ordenes=FlujoDisenoPruebas.CargarDiseno(),
                     Personal=FlujoDisenoPruebas.DisenadoresAsignables(),Actor=Login.ActorDeDiseno(usuario) });
                 actorActual=lectura.Actor;
@@ -282,9 +282,9 @@ namespace ImpresosAlvarez
             }
         }
 
-        private bool Encargado => (Owner as MainWindow)?.CurrentUser?.tipo=="ADMIN";
+        private bool Encargado => MainWindow.MenuDelModulo(this)?.CurrentUser?.tipo=="ADMIN";
         private bool GestionaAsignaciones => Encargado ||
-            ((Owner as MainWindow)?.CurrentUser?.tipo=="DISEÑO" && actorActual!=null);
+            (MainWindow.MenuDelModulo(this)?.CurrentUser?.tipo=="DISEÑO" && actorActual!=null);
 
         private bool PuedeEnviar =>
             seleccion?.Departamento == "DISEÑO" && (!seleccion.Operativa ||
@@ -306,11 +306,6 @@ namespace ImpresosAlvarez
             Motivo.IsEnabled = cambiar;
             MaterialesFolio.IsEnabled = activa;
             EnviarSiguiente.IsEnabled = !supervision && !completa && !operando && PuedeEnviar;
-            if (EnviarMili != null)
-            {
-                EnviarMili.Visibility = !supervision && Vista == "Diseño" ? Visibility.Visible : Visibility.Collapsed;
-                EnviarMili.IsEnabled = EnviarSiguiente.IsEnabled && seleccion?.Area == "Diseño";
-            }
             EnviarSiguiente.ToolTip = EnviarSiguiente.IsEnabled ? "Abre Seguimiento y cierra Diseño al confirmar el destino." :
                 seleccion == null ? "Selecciona un folio de Diseño o Plotter." :
                 seleccion.Departamento != "DISEÑO" ? "Este folio ya salió de Diseño." :
@@ -320,7 +315,7 @@ namespace ImpresosAlvarez
 
         private async void EnviarSiguiente_Click(object sender, RoutedEventArgs e)
         {
-            if (supervision || completa || operando || !PuedeEnviar || !(Owner is MainWindow principal)) return;
+            if (supervision || completa || operando || !PuedeEnviar || !(MainWindow.MenuDelModulo(this) is MainWindow principal)) return;
             int id = seleccion.Id;
             string folio = seleccion.Numero;
             operando = true;
@@ -328,7 +323,7 @@ namespace ImpresosAlvarez
             try
             {
                 var seguimiento = new SeguimientoOrdenes(principal.CurrentUser);
-                string destino = seguimiento.AbrirTransferenciaDiseno(this, id, (sender as Button)?.Tag as string);
+                string destino = seguimiento.AbrirTransferenciaDiseno(this, id);
                 if (destino == null) return;
                 Aviso.Text = "#" + folio + " · Diseño cerrado y enviado a " + destino + ".";
                 await Actualizar();
@@ -355,7 +350,7 @@ namespace ImpresosAlvarez
             Botones();
             try
             {
-                var usuario = (Owner as MainWindow)?.CurrentUser;
+                var usuario = MainWindow.MenuDelModulo(this)?.CurrentUser;
                 bool aceptada = await Task.Run(() =>
                 {
                     if (!AccesosAreaDesarrollo.Vigente(usuario))
@@ -377,7 +372,7 @@ namespace ImpresosAlvarez
 
         private void Materiales_Click(object sender,RoutedEventArgs e)
         {
-            if(supervision||completa||seleccion?.Operativa!=true||seleccion.Departamento!="DISEÑO"||!(Owner is MainWindow principal))return;
+            if(supervision||completa||seleccion?.Operativa!=true||seleccion.Departamento!="DISEÑO"||!(MainWindow.MenuDelModulo(this) is MainWindow principal))return;
             try{MaterialesDesarrollo.Abrir(this,principal.CurrentUser,seleccion.Area=="Plotter"?"PLOTTER":"DISEÑO",seleccion.Id,seleccion.Numero,"Movimiento");}
             catch(Exception ex){Aviso.Text=ex.GetBaseException().Message;}
         }

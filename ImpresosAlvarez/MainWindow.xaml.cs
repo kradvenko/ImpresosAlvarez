@@ -1,4 +1,4 @@
-﻿using ImpresosAlvarez.Clases;
+using ImpresosAlvarez.Clases;
 using ImpresosAlvarez.Entity;
 using Syncfusion.Windows.Controls.Input;
 using System;
@@ -38,7 +38,12 @@ namespace ImpresosAlvarez
         {
             InitializeComponent();
             vigencia.Tick+=async(s,e)=>await VerificarSesion();
-            Closed+=(s,e)=>vigencia.Stop();
+            Closed += (s, e) =>
+            {
+                vigencia.Stop();
+                foreach (var modulo in modulosOperativos.ToArray())
+                    if (modulo.Owner == null) modulo.Close();
+            };
         }
 
         private async Task VerificarSesion()
@@ -88,7 +93,7 @@ namespace ImpresosAlvarez
 
         internal void CambiarSesion(Usuarios usuario)
         {
-            foreach (var hija in OwnedWindows.Cast<Window>().ToArray())
+            foreach (var hija in OwnedWindows.Cast<Window>().Concat(modulosOperativos).Distinct().ToArray())
                 if (!(hija is Login)) hija.Close();
             if (usuario != null) usuario.tipo = Login.TipoDeSesion(usuario.tipo);
             CurrentUser = usuario;
@@ -221,13 +226,11 @@ namespace ImpresosAlvarez
             }
 
             if (MaterialesDesarrollo.ConsultarInventario(CurrentUser)) btnInventario.Visibility = Visibility.Visible;
-            if (CurrentUser?.tipo == "TALLER" || CurrentUser?.tipo == "IMPRESION")
+            if (ProduccionDesarrollo.EsPerfilTaller(CurrentUser))
             {
-                btnImpresion.Visibility = Visibility.Visible;
-                gImpresion.Visibility = Visibility.Visible;
+                btnImpresion.Visibility = btnTerminado.Visibility = Visibility.Visible;
+                if (CurrentUser.tipo != "TERMINADO") gImpresion.Visibility = Visibility.Visible;
             }
-            if (CurrentUser?.tipo == "TERMINADO") btnTerminado.Visibility = Visibility.Visible;
-            if (CurrentUser?.tipo == "TALLER") btnTerminado.Visibility = Visibility.Visible;
 
             if (!EntornoAprobado.EsAislado)
             {
@@ -289,31 +292,43 @@ namespace ImpresosAlvarez
         private static readonly RoutedCommand VolverAlMenu = new RoutedCommand();
         private readonly HashSet<Window> modulosOperativos = new HashSet<Window>();
 
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, MainWindow> MenusOperativos =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Window, MainWindow>();
+
+        internal static MainWindow MenuDelModulo(Window modulo) =>
+            MenusOperativos.TryGetValue(modulo, out var menu) ? menu : modulo.Owner as MainWindow;
+
+        internal IEnumerable<T> ModulosAbiertos<T>() where T : Window => modulosOperativos.OfType<T>();
+
         internal void MostrarModulo(Window modulo)
         {
-            modulo.Owner = this;
+            MenusOperativos.Add(modulo, this);
+            modulo.Owner = modulo is CobranzaPendiente ? this : null;
+            if (modulo.Owner == null && modulo.WindowStartupLocation == WindowStartupLocation.CenterOwner)
+                modulo.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             modulo.ShowInTaskbar = true;
             if (modulo.ResizeMode == ResizeMode.NoResize)
                 modulo.ResizeMode = ResizeMode.CanMinimize;
             PrepararAtajoDeMenu(modulo);
             modulosOperativos.Add(modulo);
-            modulo.Closed += (s, e) => modulosOperativos.Remove(modulo);
+            modulo.Closed += (s, e) =>
+            {
+                modulosOperativos.Remove(modulo);
+                MenusOperativos.Remove(modulo);
+            };
             modulo.Show();
         }
 
         private void PrepararAtajoDeMenu(Window modulo)
         {
             System.Windows.Automation.AutomationProperties.SetHelpText(modulo,
-                "Ctrl+M regresa al menú principal. Restaura el módulo desde la barra de tareas.");
+                "Ctrl+M activa el menú principal. Puedes volver al módulo desde la barra de tareas.");
             modulo.CommandBindings.Add(new CommandBinding(VolverAlMenu, (s, e) => MostrarMenuPrincipal()));
             modulo.InputBindings.Add(new KeyBinding(VolverAlMenu, Key.M, ModifierKeys.Control));
         }
 
         private void MostrarMenuPrincipal()
         {
-            foreach (var ventana in modulosOperativos)
-                if (ventana.IsVisible && ventana.WindowState != WindowState.Minimized)
-                    ventana.WindowState = WindowState.Minimized;
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
         }

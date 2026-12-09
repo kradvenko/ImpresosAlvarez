@@ -21,8 +21,8 @@ namespace ImpresosAlvarez
         private bool cargando, recargaPendiente, cerrada;
         private List<Trabajo> filas=new List<Trabajo>();
         private readonly DispatcherTimer refresco=new DispatcherTimer{Interval=TimeSpan.FromSeconds(20)};
-        private Usuarios Actor => (Owner as MainWindow)?.CurrentUser;
-        private bool Encargado => Actor?.tipo=="ADMIN" || ProduccionDesarrollo.EsJefe(Actor);
+        private Usuarios Actor => MainWindow.MenuDelModulo(this)?.CurrentUser;
+        private bool PuedeCorregir => ProduccionDesarrollo.PuedeOperar(Actor, Area);
         private Trabajo Seleccion => dgTrabajos.SelectedItem as Trabajo;
         public TrabajosTerminado()
         {
@@ -36,7 +36,7 @@ namespace ImpresosAlvarez
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             if (!ProduccionDesarrollo.PuedeOperar(Actor,Area) || !AccesosAreaDesarrollo.Vigente(Actor)) { Close(); return; }
-            btnCorregir.Visibility=Encargado?Visibility.Visible:Visibility.Collapsed;
+            btnCorregir.Visibility=PuedeCorregir?Visibility.Visible:Visibility.Collapsed;
             FlujoDisenoPruebas.OrdenesActualizadas+=AlCambiar;
             refresco.Start();
             CargarOrdenes();
@@ -99,7 +99,7 @@ namespace ImpresosAlvarez
             if (!Validar(!corregir)) return;
             var f=Seleccion;
             if (!corregir && string.IsNullOrWhiteSpace(f.fecha_inicio)) { Aviso.Text="Primero inicia el trabajo."; return; }
-            if (corregir && (!Encargado || !f.Fila.Fin.HasValue)) { Aviso.Text="Selecciona una finalización del flujo actual."; return; }
+            if (corregir && (!PuedeCorregir || !f.Fila.Fin.HasValue)) { Aviso.Text="Selecciona una finalización del flujo actual."; return; }
             if(!corregir && !string.IsNullOrWhiteSpace(f.fecha_fin)) { Aviso.Text="El trabajo ya está finalizado."; return; }
             try
             {
@@ -143,15 +143,14 @@ namespace ImpresosAlvarez
             var previas=corregir ? ProduccionDesarrollo.ActividadesTerminadas(f.Id,DateTime.Today,DateTime.Today) :
                 new List<ProduccionDesarrollo.ActividadParticipante>();
             var personas=ProduccionDesarrollo.ParticipantesTerminado();
-            var sugerencias=new[]{"Corte","Doblado","Engrapado","Empastado","Laminado","Suajado","Empacado","Bastilla","Ojillos","Montaje"};
-            var entradas=new Dictionary<int,Tuple<DockPanel,CheckBox,ComboBox,string>>();
+            var entradas=new Dictionary<int,Tuple<DockPanel,CheckBox,TextBox,string>>();
             foreach(var p in personas)
             {
                 string actividades=string.Join("; ",previas.Where(a=>a.Id==p.Id).Select(a=>a.Actividad));
                 var fila=new DockPanel{Margin=new Thickness(0,2,0,2)};
                 var elegir=new CheckBox{Content=p.Nombre,Width=175,VerticalAlignment=VerticalAlignment.Center,IsChecked=actividades.Length>0};
-                var actividad=new ComboBox{IsEditable=true,ItemsSource=sugerencias,Text=actividades,
-                    IsTextSearchEnabled=false,ToolTip="Elige una sugerencia o escribe una o más actividades separadas por punto y coma."};
+                var actividad=new TextBox{Text=actividades,
+                    ToolTip="Escribe las actividades. Separa varias con punto y coma."};
                 DockPanel.SetDock(elegir,Dock.Left);
                 fila.Children.Add(elegir);
                 fila.Children.Add(actividad);
