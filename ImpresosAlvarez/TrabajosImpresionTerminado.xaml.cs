@@ -40,7 +40,7 @@ namespace ImpresosAlvarez
         private void btnEnviar_Click(object sender, RoutedEventArgs e)
         {
             if(!(dgTrabajos.SelectedItem is Ordenes orden))return;
-            var actor=(Owner as MainWindow)?.CurrentUser;
+            var actor=MainWindow.MenuDelModulo(this)?.CurrentUser;
             try
             {
                 var seguimiento=new SeguimientoOrdenes(actor);
@@ -54,7 +54,7 @@ namespace ImpresosAlvarez
         public void EnviarOrden(bool aplica,int idLamina,int idNegativo,Usuarios usuarioGuarda)
         {
             if(!(dgTrabajos.SelectedItem is Ordenes seleccion))return;
-            var actor=(Owner as MainWindow)?.CurrentUser;
+            var actor=MainWindow.MenuDelModulo(this)?.CurrentUser;
             using(var db=new ImpresosBDEntities())
             {
                 var orden=db.Ordenes.AsNoTracking().SingleOrDefault(o=>o.id_orden==seleccion.id_orden);

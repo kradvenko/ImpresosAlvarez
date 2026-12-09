@@ -13,6 +13,7 @@ namespace ImpresosAlvarez
         internal string Etapa { get; private set; }
         internal readonly List<Renglon> Diseno = new List<Renglon>();
         internal readonly List<Renglon> Impresion = new List<Renglon>();
+        internal readonly List<Renglon> Mili = new List<Renglon>();
         internal readonly List<Renglon> Terminado = new List<Renglon>();
         internal readonly List<Renglon> PorEntregar = new List<Renglon>();
         internal readonly List<Renglon> Entrega = new List<Renglon>();
@@ -113,8 +114,12 @@ JOIN dbo.Usuarios u ON u.id_usuario=a.id_colaborador JOIN dbo.Usuarios v ON v.id
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias(true)} p ON p.id_usuario=a.id_colaborador LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias(true)} q ON q.id_usuario=a.id_registro
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias()} pa ON pa.id_usuario=a.id_colaborador LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias()} qa ON qa.id_usuario=a.id_registro
 WHERE a.id_orden=@id ORDER BY a.id_colaborador,a.id_actividad;
-SELECT momento_utc FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@id AND accion=N'Transferir'
- AND nuevo=N'POR ENTREGAR' ORDER BY id_movimiento DESC;",c))
+SELECT momento_utc FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@id AND accion IN(N'Transferir',N'Traslado administrativo')
+ AND nuevo=N'POR ENTREGAR' ORDER BY id_movimiento DESC;
+SELECT m.origen,m.destino,m.fecha_utc,m.inicio_utc,m.fin_utc,u.nombre,responsable.nombre
+FROM dbo.MovimientoAdministrativoOrden m JOIN dbo.Usuarios u ON u.id_usuario=m.id_usuario
+LEFT JOIN dbo.Usuarios responsable ON responsable.id_usuario=m.id_responsable WHERE m.id_orden=@id
+ORDER BY m.id_movimiento DESC;",c))
             {
                 cmd.Parameters.Add("@id",SqlDbType.Int).Value=id;
                 c.Open();
@@ -145,7 +150,7 @@ SELECT momento_utc FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@id AND acci
                         else if(Texto(r,0)=="MILI")
                         {
                             fila.Detalle = "Mili · " + fila.Detalle;
-                            Agregar(Impresion,fila);
+                            Agregar(Mili,fila);
                         }
                         else if(Texto(r,0)=="TERMINADO") cierre=fila;
                     }
@@ -163,7 +168,7 @@ SELECT momento_utc FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@id AND acci
                             var evento = Asignacion(accion,Texto(r,2),Texto(r,3),Instante(r,4));
                             evento.Detalle = "Mili · " + evento.Detalle;
                             if (string.IsNullOrWhiteSpace(evento.Usuario)) evento.Usuario=Texto(r,6);
-                            Agregar(Impresion,evento);
+                            Agregar(Mili,evento);
                         }
                         else if (accion=="Terminar" || accion=="Corregir participantes")
                         {
@@ -205,6 +210,18 @@ SELECT momento_utc FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@id AND acci
                     {
                         if(primera) { PorEntregar.Clear(); primera=false; }
                         Agregar(PorEntregar,new Renglon{Fecha=Instante(r,0)});
+                    }
+                    r.NextResult();
+                    while (r.Read())
+                    {
+                        string origen = Texto(r,0), destino = Texto(r,1);
+                        var fila = new Renglon { Usuario = Texto(r,6), FechaInicio = Instante(r,3), FechaFin = Instante(r,4),
+                            Fecha = Instante(r,2), Detalle = "Traslado administrativo " + origen + " → " + destino + " · " + Texto(r,5) };
+                        if (origen=="DISEÑO" || origen=="PLOTTER") Agregar(Diseno,fila);
+                        else if (origen=="IMPRESION") Agregar(Impresion,fila);
+                        else if (origen=="MILI") Agregar(Mili,fila);
+                        else if (origen=="TERMINADO") Agregar(Terminado,fila);
+                        else if (destino=="POR ENTREGAR") Agregar(PorEntregar,fila);
                     }
                 }
             }

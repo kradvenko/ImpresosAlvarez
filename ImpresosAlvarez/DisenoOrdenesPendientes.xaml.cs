@@ -112,7 +112,7 @@ namespace ImpresosAlvarez
             consultando = true;
             try
             {
-                var usuario=(Owner as MainWindow)?.CurrentUser;
+                var usuario=MainWindow.MenuDelModulo(this)?.CurrentUser;
                 var lectura=await Task.Run(() => new { Ordenes=FlujoDisenoPruebas.CargarDiseno(),
                     Personal=FlujoDisenoPruebas.DisenadoresAsignables(),Actor=Login.ActorDeDiseno(usuario) });
                 actorActual=lectura.Actor;
@@ -181,8 +181,8 @@ namespace ImpresosAlvarez
                 .OrderBy(f => !f.Orden.Operativa)
                 .ThenBy(f => f.Orden.Estado == "Terminada")
                 .ThenBy(f => f.Riesgo)
-                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
                 .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
+                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
                 .ThenByDescending(f => f.Orden.Id).ToList();
 
             int seleccionado = seleccion?.Id ?? 0;
@@ -282,9 +282,9 @@ namespace ImpresosAlvarez
             }
         }
 
-        private bool Encargado => (Owner as MainWindow)?.CurrentUser?.tipo=="ADMIN";
+        private bool Encargado => MainWindow.MenuDelModulo(this)?.CurrentUser?.tipo=="ADMIN";
         private bool GestionaAsignaciones => Encargado ||
-            ((Owner as MainWindow)?.CurrentUser?.tipo=="DISEÑO" && actorActual!=null);
+            (MainWindow.MenuDelModulo(this)?.CurrentUser?.tipo=="DISEÑO" && actorActual!=null);
 
         private bool PuedeEnviar =>
             seleccion?.Departamento == "DISEÑO" && (!seleccion.Operativa ||
@@ -315,7 +315,7 @@ namespace ImpresosAlvarez
 
         private async void EnviarSiguiente_Click(object sender, RoutedEventArgs e)
         {
-            if (supervision || completa || operando || !PuedeEnviar || !(Owner is MainWindow principal)) return;
+            if (supervision || completa || operando || !PuedeEnviar || !(MainWindow.MenuDelModulo(this) is MainWindow principal)) return;
             int id = seleccion.Id;
             string folio = seleccion.Numero;
             operando = true;
@@ -350,7 +350,7 @@ namespace ImpresosAlvarez
             Botones();
             try
             {
-                var usuario = (Owner as MainWindow)?.CurrentUser;
+                var usuario = MainWindow.MenuDelModulo(this)?.CurrentUser;
                 bool aceptada = await Task.Run(() =>
                 {
                     if (!AccesosAreaDesarrollo.Vigente(usuario))
@@ -372,7 +372,7 @@ namespace ImpresosAlvarez
 
         private void Materiales_Click(object sender,RoutedEventArgs e)
         {
-            if(supervision||completa||seleccion?.Operativa!=true||seleccion.Departamento!="DISEÑO"||!(Owner is MainWindow principal))return;
+            if(supervision||completa||seleccion?.Operativa!=true||seleccion.Departamento!="DISEÑO"||!(MainWindow.MenuDelModulo(this) is MainWindow principal))return;
             try{MaterialesDesarrollo.Abrir(this,principal.CurrentUser,seleccion.Area=="Plotter"?"PLOTTER":"DISEÑO",seleccion.Id,seleccion.Numero,"Movimiento");}
             catch(Exception ex){Aviso.Text=ex.GetBaseException().Message;}
         }
@@ -416,8 +416,8 @@ namespace ImpresosAlvarez
             var ordenes = OrdenesVisibles();
             var cola = ordenes.Select(o => new Fila(o))
                 .OrderBy(f => f.Riesgo)
-                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
-                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue).ThenBy(f => f.Orden.Id).ToList();
+                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
+                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.Orden.Id).ToList();
             var equipo=personal.Concat(cola.Select(f=>f.Orden.Responsable)).Where(n=>!string.IsNullOrWhiteSpace(n))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             int capacidad=Math.Max(1,(int)((ColumnasTv.ActualHeight-70)/138));

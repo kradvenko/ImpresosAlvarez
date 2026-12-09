@@ -44,6 +44,9 @@ namespace ImpresosAlvarez
         internal Usuarios UsuarioRecepcion { get; set; }
         private readonly int? ordenEnEdicion;
         private readonly Guid solicitudAlta=Guid.NewGuid();
+        private System.Data.Entity.Infrastructure.DbPropertyValues ordenOriginal;
+        private string tipoOriginal, entregaOriginal;
+        private DetalleLona lonaOriginal;
         public NuevaOrden()
         {
             InitializeComponent();
@@ -55,6 +58,38 @@ namespace ImpresosAlvarez
             ordenEnEdicion = idOrden;
             UsuarioRecepcion = usuario;
             Title = "Recepción · Editar orden" + EntornoAprobado.EtiquetaPruebas;
+        }
+
+        private DetalleLona CapturarMateriales() => new DetalleLona
+        {
+            Lona = MaterialLona.IsChecked == true,
+            Vinil = MaterialVinil.IsChecked == true,
+            Otro = MaterialOtro.IsChecked == true,
+            MedidaOtro = MedidaOtro.Text.Trim(),
+            ObservacionesOtro = ObservacionesOtro.Text.Trim(),
+            OtrosVinil = OtrosVinil.Text.Trim(),
+            Correo = tbCorreoLona.Text.Trim()
+        };
+
+        internal void MostrarMateriales(DetalleLona detalle)
+        {
+            MaterialLona.IsChecked = detalle.Lona;
+            MaterialVinil.IsChecked = detalle.Vinil;
+            MaterialOtro.IsChecked = detalle.Otro;
+            MedidaOtro.Text = detalle.MedidaOtro ?? "";
+            ObservacionesOtro.Text = detalle.ObservacionesOtro ?? "";
+            OtrosVinil.Text = detalle.OtrosVinil ?? "";
+            tbCorreoLona.Text = detalle.Correo ?? "";
+        }
+
+        internal bool SeleccionarReferenciaEnEdicion(Ordenes anterior)
+        {
+            if (!ordenEnEdicion.HasValue) return false;
+            if (anterior.id_orden == ordenEnEdicion.Value)
+                throw new InvalidOperationException("La orden no puede referenciarse a sí misma.");
+            tbOrdenAnterior.Text = anterior.numero.ToString();
+            dtpFechaNegativo.SelectedDate = FlujoDisenoPruebas.LeerFecha(anterior.fecha_solicita);
+            return true;
         }
 
         private void btnOrdenesAnteriores_Click(object sender, RoutedEventArgs e)
@@ -455,6 +490,7 @@ namespace ImpresosAlvarez
                         dbContext.SaveChanges();
                         ClasificacionDiseno.GuardarAlta(dbContext, nuevaOrden.id_orden, tipoDiseno);
                         FlujoDisenoPruebas.RegistrarAlta(dbContext, nuevaOrden, dtpEntregaPrueba.SelectedDate.Value, UsuarioRecepcion?.id_usuario, recibe, ClienteElegido.nombre, TipoOrden == "LONA/VINIL" ? tbCorreoLona.Text.Trim() : null, receptor.Id);
+                        if (TipoOrden == "LONA/VINIL") CapturarMateriales().Guardar(dbContext, nuevaOrden.id_orden);
                         ProteccionFolios.RegistrarGuardado(dbContext,ProteccionFolios.Orden,solicitudAlta,nuevaOrden.id_orden,
                             numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
                         transaction.Commit();
@@ -530,11 +566,13 @@ namespace ImpresosAlvarez
             var orden = db.Ordenes.AsNoTracking().Single(o => o.id_orden == id);
             ClienteElegido = _clientes.SingleOrDefault(c => c.id_cliente == orden.id_cliente);
             tbClientes.SelectedItem = ClienteElegido;
-            tbClientes.IsEnabled = cbTipoOrden.IsEnabled = cbTipoDiseno.IsEnabled = false;
-            dtpFecha.IsEnabled = dtpEntregaPrueba.IsEnabled = tbOrdenAnterior.IsEnabled = btnOrdenesAnteriores.IsEnabled = false;
+            tbClientes.IsEnabled = cbTipoOrden.IsEnabled = false;
+            var original = db.Ordenes.Single(o => o.id_orden == id);
+            ordenOriginal = db.Entry(original).OriginalValues.Clone();
+            tipoOriginal = ClasificacionDiseno.LeerTipo(db, id);
             lblFolioOrden.Content = orden.numero;
             cbTipoOrden.SelectedIndex = FlujoDisenoPruebas.EsLona(orden) ? 1 : 0;
-            cbTipoDiseno.SelectedItem = ClasificacionDiseno.Mostrar(ClasificacionDiseno.LeerTipo(db,id));
+            cbTipoDiseno.SelectedItem = ClasificacionDiseno.Mostrar(tipoOriginal);
             cbPrioridad.SelectedIndex = orden.prioridad == "URGENTE" ? 1 : 0;
             tbTelefono.Text = orden.telefono;
             tbSolicita.Text = orden.solicitante;
@@ -544,9 +582,8 @@ namespace ImpresosAlvarez
             tbRecibe.Text = orden.quien_recibio;
             dtpFecha.SelectedDate = FlujoDisenoPruebas.LeerFecha(orden.fecha_solicita);
             dtpFechaNegativo.SelectedDate = FlujoDisenoPruebas.LeerFecha(orden.fecha_negativo);
-            dtpEntregaPrueba.SelectedDate = FlujoDisenoPruebas.LeerFecha(db.Bitacora.AsNoTracking()
-                .Where(b => b.id_orden == id && b.fecha_entrega != null && b.fecha_entrega != "")
-                .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault());
+            entregaOriginal = EntregaGuardada(db, id);
+            dtpEntregaPrueba.SelectedDate = FlujoDisenoPruebas.LeerFecha(entregaOriginal);
             tbOrdenAnterior.Text = orden.orden_anterior;
             tbCotizacion.Text = (orden.total ?? 0).ToString();
             tbAnticipo.Text = (orden.anticipo ?? 0).ToString();
@@ -576,8 +613,11 @@ namespace ImpresosAlvarez
             chbBlanco.IsChecked = orden.blanco == "SI";
             cbTipoMaquina.Text = orden.tipo_maquina;
             cbEnvioA.Text = orden.envio_a;
-            tbCorreoLona.IsEnabled = FlujoDisenoPruebas.TieneFlujo(id);
-            if (tbCorreoLona.IsEnabled) tbCorreoLona.Text = FlujoDisenoPruebas.CorreoDeOrden(id);
+            if (FlujoDisenoPruebas.EsLona(orden))
+            {
+                lonaOriginal = DetalleLona.Leer(db, orden);
+                MostrarMateriales(lonaOriginal);
+            }
             tbLonaMedida.Text = orden.lona_medida;
             chbLonaNormal.IsChecked = orden.lona_normal == "SI";
             chbLonaTraslucida.IsChecked = orden.lona_traslucida == "SI";
@@ -614,7 +654,19 @@ namespace ImpresosAlvarez
                 using (var db = new ImpresosBDEntities())
                 using (var tx = db.Database.BeginTransaction())
                 {
+                    if (!ClasificacionDiseno.PuedeCorregir(UsuarioRecepcion) || !AccesosAreaDesarrollo.Vigente(UsuarioRecepcion))
+                        throw new InvalidOperationException("La sesión no puede editar órdenes.");
+                    if (db.Database.SqlQuery<int>("SELECT id_orden FROM dbo.Ordenes WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@p0;", id).SingleOrDefault() != id)
+                        throw new InvalidOperationException("El folio ya no está disponible.");
                     var orden = db.Ordenes.Single(o => o.id_orden == id);
+                    var valores = db.Entry(orden).OriginalValues.Clone();
+                    var tipoAntes = ClasificacionDiseno.LeerTipo(db, id);
+                    var entregaAntes = EntregaGuardada(db, id);
+                    var detalleAntes = FlujoDisenoPruebas.EsLona(orden) ? DetalleLona.Leer(db, orden) : null;
+                    if (ordenOriginal == null || valores.PropertyNames.Any(c => !Equals(valores[c], ordenOriginal[c]))
+                        || !Equals(tipoAntes, tipoOriginal) || !Equals(entregaAntes, entregaOriginal)
+                        || FirmaDetalle(detalleAntes) != FirmaDetalle(lonaOriginal))
+                        throw new InvalidOperationException("El folio cambió en otra estación. Vuelve a abrirlo antes de guardar.");
                     if (orden.estado == "CANCELADA") throw new InvalidOperationException("La orden está cancelada.");
                     bool lona = FlujoDisenoPruebas.EsLona(orden);
                     string trabajo = (lona ? tbNombreTrabajoLona.Text : tbNombreTrabajo.Text).Trim();
@@ -624,6 +676,8 @@ namespace ImpresosAlvarez
                         throw new InvalidOperationException("Indica los números inicial y final del folio del trabajo.");
                     orden.nombre_trabajo = trabajo;
                     orden.cantidad = cantidad;
+                    orden.orden_anterior = tbOrdenAnterior.Text.Trim();
+                    orden.fecha_solicita = dtpFecha.SelectedDate?.ToString("dd/MM/yyyy") ?? orden.fecha_solicita;
                     orden.telefono = tbTelefono.Text;
                     orden.solicitante = tbSolicita.Text;
                     orden.prioridad = cbPrioridad.Text;
@@ -668,8 +722,7 @@ namespace ImpresosAlvarez
                         orden.vinil_est_blanco = chbVinilEstBlanco.IsChecked == true ? "SI" : "NO";
                         orden.vinil_est_trans = chbVinilEstTrans.IsChecked == true ? "SI" : "NO";
                         orden.vinil_reflejante = chbVinilReflejante.IsChecked == true ? "SI" : "NO";
-                        if (tbCorreoLona.IsEnabled) db.Database.ExecuteSqlCommand("UPDATE dbo.FlujoDisenoPruebas SET contacto_correo=NULLIF(@p0,N'') WHERE id_orden=@p1;",
-                            tbCorreoLona.Text.Trim(), id);
+                        CapturarMateriales().Guardar(db, id);
                     }
                     else
                     {
@@ -702,6 +755,30 @@ namespace ImpresosAlvarez
                         MostrarValidacion(db, ex, "Editar orden");
                         return null;
                     }
+                    var tipoNuevo = cbTipoDiseno.SelectedItem as string;
+                    if (ClasificacionDiseno.EsValida(tipoNuevo) && tipoNuevo != tipoAntes)
+                    {
+                        db.Database.ExecuteSqlCommand("UPDATE dbo.Ordenes SET tipo_diseno=@p1 WHERE id_orden=@p0;", id, tipoNuevo);
+                        db.Database.ExecuteSqlCommand(@"INSERT dbo.CambiosTipoDisenoPruebas(id_orden,id_usuario,anterior,nuevo,motivo)
+VALUES(@p0,@p1,NULLIF(@p2,N''),@p3,N'Edición de orden en Recepción');",
+                            id, UsuarioRecepcion.id_usuario, tipoAntes ?? "", tipoNuevo);
+                        AuditarEdicion(db, id, "Tipo de diseño", tipoAntes, tipoNuevo);
+                    }
+                    if (dtpEntregaPrueba.SelectedDate.HasValue &&
+                        FlujoDisenoPruebas.LeerFecha(entregaAntes) != dtpEntregaPrueba.SelectedDate.Value.Date)
+                    {
+                        var nuevaFecha = dtpEntregaPrueba.SelectedDate.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                        db.Database.ExecuteSqlCommand(@"
+DECLARE @bit int=(SELECT TOP(1) id_bitacora FROM dbo.Bitacora WHERE id_orden=@p0 ORDER BY id_bitacora DESC);
+IF @bit IS NULL INSERT dbo.Bitacora(id_orden,fecha_entrega) VALUES(@p0,@p1);
+ELSE UPDATE dbo.Bitacora SET fecha_entrega=@p1 WHERE id_orden=@p0 AND
+ (id_bitacora=@bit OR id_bitacora IN(SELECT id_bitacora FROM dbo.FlujoDisenoPruebas WHERE id_orden=@p0));", id, nuevaFecha);
+                        AuditarEdicion(db, id, "Fecha de entrega", entregaAntes, nuevaFecha);
+                    }
+                    var editados = db.Entry(orden).CurrentValues;
+                    foreach (var campo in valores.PropertyNames)
+                        AuditarEdicion(db, id, campo, Convert.ToString(valores[campo]), Convert.ToString(editados[campo]));
+                    if (lona) AuditarEdicion(db, id, "Materiales de LONA/VINIL", FirmaDetalle(detalleAntes), FirmaDetalle(CapturarMateriales()));
                     tx.Commit();
                 }
             }
@@ -724,6 +801,20 @@ namespace ImpresosAlvarez
             }
             FlujoDisenoPruebas.NotificarCambio();
             return id;
+        }
+
+        private static string EntregaGuardada(ImpresosBDEntities db, int id) =>
+            db.Bitacora.AsNoTracking().Where(b => b.id_orden == id && b.fecha_entrega != null && b.fecha_entrega != "")
+                .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault();
+
+        private static string FirmaDetalle(DetalleLona d) => d == null ? "" : string.Join(" | ",
+            d.Lona, d.Vinil, d.Otro, d.MedidaOtro, d.ObservacionesOtro, d.OtrosVinil, d.Correo);
+
+        private void AuditarEdicion(ImpresosBDEntities db, int id, string campo, string antes, string nuevo)
+        {
+            if (antes == nuevo) return;
+            db.Database.ExecuteSqlCommand(@"INSERT dbo.EdicionOrden(id_orden,id_usuario,campo,anterior,nuevo)
+VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? "", nuevo ?? "");
         }
 
         internal bool OrdenGuardada { get; private set; }
@@ -782,6 +873,7 @@ namespace ImpresosAlvarez
             Clientes ClienteOrden;
             string fechaEntrega;
             string tipoDiseno;
+            DetalleLona detalleLona = null;
             using (var dbContext = new ImpresosBDEntities())
             {
                 OrdenElegida = dbContext.Ordenes.AsNoTracking().SingleOrDefault(o => o.numero == folio);
@@ -792,6 +884,7 @@ namespace ImpresosAlvarez
                 var fecha = dbContext.Bitacora.Where(b => b.id_orden == OrdenElegida.id_orden)
                     .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault();
                 fechaEntrega = FlujoDisenoPruebas.LeerFecha(fecha)?.ToString("dd/MM/yyyy") ?? "Sin fecha";
+                if (FlujoDisenoPruebas.EsLona(OrdenElegida)) detalleLona = DetalleLona.Leer(dbContext, OrdenElegida);
             }
             string NumeroOrden = folio.ToString("0.##", FlujoDisenoPruebas.Cultura);
             string Tipo = OrdenElegida.tipo_orden;
@@ -1972,9 +2065,8 @@ namespace ImpresosAlvarez
 
                 
             }
-            if (Tipo == "LONA/VINIL")
-                return OrdenLonaPdf.Generar(OrdenElegida, ClienteOrden, NumeroOrden, tipoDiseno, fechaEntrega,
-                    FlujoDisenoPruebas.CorreoDeOrden(OrdenElegida.id_orden));
+            if (detalleLona != null)
+                return OrdenLonaPdf.Generar(OrdenElegida, ClienteOrden, NumeroOrden, tipoDiseno, fechaEntrega, detalleLona);
             throw new InvalidOperationException("La modalidad del folio no tiene plantilla.");
         }
 
@@ -2124,6 +2216,8 @@ namespace ImpresosAlvarez
 
         private void cbTipoOrden_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (EtiquetaContacto != null)
+                EtiquetaContacto.Content = cbTipoOrden.SelectedIndex == 1 ? "WhatsApp" : "Teléfono";
             if (cbTipoOrden.SelectedIndex < 0)
             {
 

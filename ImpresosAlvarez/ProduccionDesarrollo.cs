@@ -13,11 +13,14 @@ namespace ImpresosAlvarez
         internal const string Mili = "MILI";
         internal static readonly string[] ProcesosMili = { "Foliado", "Perforado", "Marca de doblez", "Combinación de procesos", "Otros" };
         internal static bool EsJefe(Usuarios u) => u?.tipo == Jefe;
-        internal static bool PuedeOperar(Usuarios u, string area) => u != null &&
-            (u.tipo=="ADMIN" || u.tipo==(area==Mili?"IMPRESION":area) || ((EsJefe(u) || u.tipo=="TALLER") && (area=="IMPRESION" || area==Mili || area=="TERMINADO")));
+        internal static bool EsPerfilTaller(Usuarios u) =>
+            u != null && (EsJefe(u) || u.tipo == "TALLER" || u.tipo == "IMPRESION" || u.tipo == "TERMINADO");
 
-        internal static bool PuedeOperarMili(Usuarios u) => PuedeOperar(u, Mili) &&
-            (u.tipo == "ADMIN" || EsJefe(u) || AccesosAreaDesarrollo.EsSesionCompartida(u) || Personal(Mili).Any(p => p.Id == u.id_usuario));
+        internal static bool PuedeOperar(Usuarios u, string area) =>
+            (area == "IMPRESION" || area == Mili || area == "TERMINADO") &&
+            (u?.tipo == "ADMIN" || EsPerfilTaller(u));
+
+        internal static bool PuedeOperarMili(Usuarios u) => PuedeOperar(u, Mili);
 
         internal static bool PuedeTransferir(Usuarios u, string origen) => u != null &&
             (u.tipo == "ADMIN" || u.tipo == "RECEPCION" ||
@@ -93,7 +96,7 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
 
         internal static bool Cambiar(Fila fila, string area, Usuarios actor, string accion, int? nuevo, string detalle, string maquina, string proceso = null)
         {
-            bool incorporar = fila != null && fila.Version == null && area == "IMPRESION" &&
+            bool incorporar = fila != null && fila.Version == null && (area == "IMPRESION" || area == Mili) &&
                 fila.Etapa == area && (accion == "Asignar" || accion == "Tomar");
             if (fila == null || (fila.Version == null && !incorporar) || !PuedeOperar(actor, area) || !AccesosAreaDesarrollo.Vigente(actor)) return false;
             if (area == Mili && !PuedeOperarMili(actor))
@@ -211,7 +214,7 @@ WHERE e.id_orden=@id AND e.area=@area ORDER BY e.id_evento DESC;",c))
  JOIN dbo.Ordenes o ON o.id_orden=p.id_orden
  WHERE p.area IN(N'IMPRESION',N'MILI') AND p.fin_utc>=@desde AND p.fin_utc<@hasta
  AND p.inicio_utc IS NOT NULL AND p.fin_utc>=p.inicio_utc
- AND NOT EXISTS(SELECT 1 FROM dbo.CancelacionOrden x WHERE x.id_orden=o.id_orden)
+ AND NOT EXISTS(SELECT 1 FROM dbo.CancelacionOrden x WHERE x.id_orden=o.id_orden AND x.reactivada_utc IS NULL)
 ), reasignaciones AS (
  SELECT p.id_orden,p.area,e.id_evento,e.id_anterior,e.id_nuevo,e.instante_utc
  FROM etapas p JOIN dbo.EventosProduccionPruebas e ON e.id_orden=p.id_orden AND e.area=p.area
@@ -341,13 +344,19 @@ SELECT @cambio;";
         }
 
         internal static bool GuardarTerminado(Fila fila, Usuarios actor, int registrador,
-            Dictionary<int,string[]> actividades, string notas, bool corregir)
+            Dictionary<int,string[]> actividades, string notas, bool corregir) =>
+            GuardarFinalizacionTerminado(fila, actor, registrador, actividades, notas, corregir, null, null);
+
+        internal static bool GuardarTerminadoHistorico(Fila fila, Usuarios actor, int registrador,
+            Dictionary<int,string[]> actividades, string notas, int idOriginal, DateTime? inicioUtc) =>
+            GuardarFinalizacionTerminado(fila, actor, registrador, actividades, notas, false, idOriginal, inicioUtc);
+
+        private static bool GuardarFinalizacionTerminado(Fila fila, Usuarios actor, int registrador,
+            Dictionary<int,string[]> actividades, string notas, bool corregir, int? idOriginal, DateTime? inicioUtc)
         {
             ValidarTerminado(actor);
             if (!Personal("TERMINADO").Any(p=>p.Id==registrador))
                 throw new InvalidOperationException("Selecciona quién registra la finalización.");
-            if (corregir && !(EsJefe(actor) || actor.tipo=="ADMIN"))
-                throw new InvalidOperationException("Las correcciones requieren Jefatura o Administración.");
             var permitidos=ParticipantesTerminado();
             if (actividades.Count==0 || actividades.Any(p=>!permitidos.Any(q=>q.Id==p.Key) ||
                 p.Value.Length==0 || p.Value.Any(a=>string.IsNullOrWhiteSpace(a)||a.Length>50)))
@@ -359,14 +368,37 @@ SELECT @cambio;";
                 using (var cmd=c.CreateCommand())
                 {
                     cmd.Transaction=tx;
-                    ParametrosTerminado(cmd,fila,actor);
+                    if (idOriginal.HasValue)
+                    {
+                        cmd.Parameters.Add("@id",SqlDbType.Int).Value=fila.Id;
+                        cmd.Parameters.Add("@actor",SqlDbType.Int).Value=actor.id_usuario;
+                        cmd.Parameters.Add("@legado",SqlDbType.Int).Value=idOriginal.Value;
+                        cmd.Parameters.Add("@inicio",SqlDbType.DateTime2).Value=(object)inicioUtc??DBNull.Value;
+                        cmd.Parameters.Add("@fechaFin",SqlDbType.NVarChar,25).Value=DateTime.Now.ToString("dd/MM/yyyy");
+                        cmd.Parameters.Add("@horaFin",SqlDbType.NVarChar,25).Value=DateTime.Now.ToString("HH:mm:ss");
+                        cmd.CommandText=@"
+UPDATE t SET fecha_fin=@fechaFin,hora_fin=@horaFin FROM dbo.Terminado t
+JOIN dbo.Ordenes o WITH(UPDLOCK,HOLDLOCK) ON o.id_orden=t.id_orden
+WHERE t.id_terminado=@legado AND o.id_orden=@id AND o.estado=N'TERMINADO'
+ AND NULLIF(LTRIM(RTRIM(t.fecha_inicio)),N'') IS NOT NULL AND NULLIF(LTRIM(RTRIM(t.fecha_fin)),N'') IS NULL
+ AND NOT EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=N'TERMINADO');
+IF @@ROWCOUNT<>1 BEGIN SELECT NULL; RETURN; END;
+INSERT dbo.TrabajoProduccionPruebas(id_orden,area,origen,ingreso_utc,inicio_utc,id_responsable)
+SELECT @id,N'TERMINADO',N'HISTORICA',COALESCE(@inicio,SYSUTCDATETIME()),@inicio,id_usuario
+FROM dbo.Terminado WHERE id_terminado=@legado;
+SELECT CONVERT(binary(8),version_fila) FROM dbo.TrabajoProduccionPruebas WHERE id_orden=@id AND area=N'TERMINADO';";
+                        if (!(cmd.ExecuteScalar() is byte[] version)) return false;
+                        cmd.Parameters.Add("@version",SqlDbType.Binary,8).Value=version;
+                    }
+                    else ParametrosTerminado(cmd,fila,actor);
+                    cmd.Parameters.Add("@incluyeLegado",SqlDbType.Bit).Value=idOriginal.HasValue;
                     cmd.Parameters.Add("@registro",SqlDbType.Int).Value=registrador;
                     cmd.Parameters.Add("@corregir",SqlDbType.Bit).Value=corregir;
                     AgregarTexto(cmd,"@notas",300,notas);
                     cmd.CommandText=@"
 SELECT COUNT(*) FROM dbo.TrabajoProduccionPruebas p WITH(UPDLOCK,HOLDLOCK)
 JOIN dbo.Ordenes o WITH(UPDLOCK,HOLDLOCK) ON o.id_orden=p.id_orden
-WHERE p.id_orden=@id AND p.area=N'TERMINADO' AND p.version_fila=@version AND p.inicio_utc IS NOT NULL
+WHERE p.id_orden=@id AND p.area=N'TERMINADO' AND p.version_fila=@version AND (p.inicio_utc IS NOT NULL OR @incluyeLegado=1 OR @corregir=1)
 AND ((@corregir=1 AND p.fin_utc IS NOT NULL) OR (@corregir=0 AND o.estado=N'TERMINADO' AND p.fin_utc IS NULL));";
                     if ((int)cmd.ExecuteScalar()!=1) return false;
                     cmd.CommandText=@"

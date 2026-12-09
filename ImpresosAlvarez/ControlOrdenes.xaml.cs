@@ -147,7 +147,7 @@ namespace ImpresosAlvarez
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            btnCancelarOrden.Visibility=PuedeCancelar((Owner as MainWindow)?.CurrentUser)?Visibility.Visible:Visibility.Collapsed;
+            btnCancelarOrden.Visibility=PuedeCancelar(MainWindow.MenuDelModulo(this)?.CurrentUser)?Visibility.Visible:Visibility.Collapsed;
             using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
             {
                 _clientes = dbContext.Clientes.ToList();
@@ -189,7 +189,7 @@ namespace ImpresosAlvarez
                     String idorden = dgOrdenes.SelectedItem.GetType().GetProperty("id_orden").GetValue(dgOrdenes.SelectedItem, null).ToString();
                     Ordenes f = dbContext.Ordenes.Where(F => F.id_orden.ToString() == idorden).First();
 
-                    var usuario = (Owner as MainWindow)?.CurrentUser;
+                    var usuario = MainWindow.MenuDelModulo(this)?.CurrentUser;
                     if (usuario?.tipo != "ADMIN" && usuario?.tipo != "RECEPCION") return;
                     var editor = new NuevaOrden(f.id_orden, usuario) { Owner = Owner ?? this };
                     editor.Closed+=(s,args)=>{if(IsLoaded && editor.OrdenGuardada)BuscarOrdenes();};
@@ -202,7 +202,7 @@ namespace ImpresosAlvarez
             }
         }
 
-        private static bool PuedeCancelar(Usuarios actor) => actor?.tipo=="ADMIN" && AccesosAreaDesarrollo.Vigente(actor);
+        private static bool PuedeCancelar(Usuarios actor) => (actor?.tipo=="ADMIN" || actor?.tipo=="RECEPCION") && AccesosAreaDesarrollo.Vigente(actor);
 
         public sealed class RiesgosCancelacion
         {
@@ -241,7 +241,7 @@ SELECT (SELECT COUNT(*) FROM dbo.MovimientoMaterialPruebas WHERE id_orden=@p0) A
 
         private void CancelarOrden_Click(object sender,RoutedEventArgs e)
         {
-            var actor=(Owner as MainWindow)?.CurrentUser;
+            var actor=MainWindow.MenuDelModulo(this)?.CurrentUser;
             if(!PuedeCancelar(actor))return;
             object item=dgOrdenes.SelectedItem;
             if(!(item?.GetType().GetProperty("id_orden")?.GetValue(item) is int id))
@@ -258,7 +258,7 @@ SELECT (SELECT COUNT(*) FROM dbo.MovimientoMaterialPruebas WHERE id_orden=@p0) A
                         var texto=db.Database.SqlQuery<string>(@"
 SELECT CONCAT(u.nombre,N' · ',CONVERT(varchar(19),c.fecha_utc,120),N' UTC · ',c.motivo)
 FROM dbo.CancelacionOrden c JOIN dbo.Usuarios u ON u.id_usuario=c.id_usuario WHERE c.id_orden=@p0",id).SingleOrDefault();
-                        MessageBox.Show(this,texto??"La orden ya estaba cancelada.","Cancelación registrada");
+                        ReactivarOrden(id, orden.numero, actor, texto);
                         return;
                     }
                     if(orden.estado=="ENTREGADO"){MessageBox.Show(this,"La orden ya fue entregada.","Cancelar orden");return;}
@@ -288,7 +288,12 @@ FROM dbo.CancelacionOrden c JOIN dbo.Usuarios u ON u.id_usuario=c.id_usuario WHE
 UPDATE dbo.Ordenes SET estado=N'CANCELADA'
 WHERE id_orden=@p0 AND estado=@p1 AND estado NOT IN(N'CANCELADA',N'ENTREGADO');
 DECLARE @cambio int=@@ROWCOUNT;
-IF @cambio=1 INSERT dbo.CancelacionOrden(id_orden,id_usuario,estado_anterior,motivo) VALUES(@p0,@p2,@p1,@p3);
+IF @cambio=1
+BEGIN
+ UPDATE dbo.CancelacionOrden SET id_usuario=@p2,estado_anterior=@p1,motivo=@p3,
+  fecha_utc=SYSUTCDATETIME(),reactivada_utc=NULL WHERE id_orden=@p0;
+ IF @@ROWCOUNT=0 INSERT dbo.CancelacionOrden(id_orden,id_usuario,estado_anterior,motivo) VALUES(@p0,@p2,@p1,@p3);
+END;
 SELECT @cambio;",
                         id,orden.estado,actor.id_usuario,motivo.Text.Trim()).Single();
                     if(cambio!=1)
@@ -299,6 +304,45 @@ SELECT @cambio;",
                 FlujoDisenoPruebas.NotificarCambio();
             }
             catch(Exception ex){MessageBox.Show(this,ex.GetBaseException().Message,"Cancelar orden");}
+        }
+
+        private void ReactivarOrden(int id, double folio, Usuarios actor, string contexto)
+        {
+            if (string.IsNullOrWhiteSpace(contexto))
+                throw new InvalidOperationException("No consta el departamento anterior del folio. Revisa su historial.");
+            var cuadro = new Window { Owner = this, Title = "Reactivar orden #" + folio, Width = 500,
+                SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            var panel = new StackPanel { Margin = new Thickness(16) };
+            cuadro.Content = panel;
+            panel.Children.Add(new TextBlock { Text = contexto, TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = "Motivo de reactivación (obligatorio)" });
+            var motivo = new TextBox { MaxLength = 400, MinHeight = 45, TextWrapping = TextWrapping.Wrap };
+            panel.Children.Add(motivo);
+            var boton = new Button { Content = "Confirmar reactivación", IsDefault = true, IsEnabled = false };
+            motivo.TextChanged += (s,e) => boton.IsEnabled = !string.IsNullOrWhiteSpace(motivo.Text);
+            boton.Click += (s,e) => cuadro.DialogResult = true;
+            panel.Children.Add(boton);
+            panel.Children.Add(new Button { Content = "Volver", IsCancel = true });
+            if (cuadro.ShowDialog() != true || !PuedeCancelar(actor)) return;
+            using (var db = new ImpresosBDEntities())
+            using (var tx = db.Database.BeginTransaction())
+            {
+                int cambios = db.Database.SqlQuery<int>(@"
+DECLARE @estado nvarchar(50);
+SELECT @estado=estado_anterior FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK)
+ WHERE id_orden=@p0 AND reactivada_utc IS NULL;
+IF @estado IS NULL BEGIN SELECT 0; RETURN; END;
+UPDATE dbo.Ordenes SET estado=@estado WHERE id_orden=@p0 AND estado=N'CANCELADA';
+IF @@ROWCOUNT<>1 BEGIN SELECT 0; RETURN; END;
+INSERT dbo.ReactivacionOrden(id_orden,id_usuario,cancelada_utc,id_cancelador,motivo_cancelacion,motivo_reactivacion,estado_restaurado)
+SELECT id_orden,@p1,fecha_utc,id_usuario,motivo,@p2,@estado FROM dbo.CancelacionOrden WHERE id_orden=@p0;
+UPDATE dbo.CancelacionOrden SET reactivada_utc=SYSUTCDATETIME() WHERE id_orden=@p0;
+SELECT 1;", id, actor.id_usuario, motivo.Text.Trim()).Single();
+                if (cambios != 1) throw new InvalidOperationException("El folio cambió en otra estación.");
+                tx.Commit();
+            }
+            BuscarOrdenes();
+            FlujoDisenoPruebas.NotificarCambio();
         }
 
         private void btnCancelar_Click(object sender, RoutedEventArgs e)

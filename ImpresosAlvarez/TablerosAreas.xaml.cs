@@ -14,14 +14,15 @@ namespace ImpresosAlvarez
 
         private void Abrir(string area)
         {
-            var usuario = (Owner as MainWindow)?.CurrentUser;
+            var menu = MainWindow.MenuDelModulo(this);
+            var usuario = menu?.CurrentUser;
             if (!AccesosAreaDesarrollo.Vigente(usuario)) return;
-            var tablero=Owner.OwnedWindows.OfType<TableroSupervision>().FirstOrDefault(v=>Equals(v.Tag,area));
+            var tablero=menu.ModulosAbiertos<TableroSupervision>().FirstOrDefault(v=>Equals(v.Tag,area));
             if(tablero==null)
             {
                 bool verFinanzas = usuario.tipo == "ADMIN" || usuario.tipo == "RECEPCION";
-                tablero=new TableroSupervision(area, verFinanzas){Owner=Owner,Tag=area};
-                tablero.Show();
+                tablero=new TableroSupervision(area, verFinanzas){Tag=area};
+                menu.MostrarModulo(tablero);
             }
             if(tablero.WindowState==WindowState.Minimized)tablero.WindowState=WindowState.Normal;
             tablero.Activate();

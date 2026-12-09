@@ -38,7 +38,12 @@ namespace ImpresosAlvarez
         {
             InitializeComponent();
             vigencia.Tick+=async(s,e)=>await VerificarSesion();
-            Closed+=(s,e)=>vigencia.Stop();
+            Closed += (s, e) =>
+            {
+                vigencia.Stop();
+                foreach (var modulo in modulosOperativos.ToArray())
+                    if (modulo.Owner == null) modulo.Close();
+            };
         }
 
         private async Task VerificarSesion()
@@ -88,7 +93,7 @@ namespace ImpresosAlvarez
 
         internal void CambiarSesion(Usuarios usuario)
         {
-            foreach (var hija in OwnedWindows.Cast<Window>().ToArray())
+            foreach (var hija in OwnedWindows.Cast<Window>().Concat(modulosOperativos).Distinct().ToArray())
                 if (!(hija is Login)) hija.Close();
             if (usuario != null) usuario.tipo = Login.TipoDeSesion(usuario.tipo);
             CurrentUser = usuario;
@@ -221,13 +226,11 @@ namespace ImpresosAlvarez
             }
 
             if (MaterialesDesarrollo.ConsultarInventario(CurrentUser)) btnInventario.Visibility = Visibility.Visible;
-            if (CurrentUser?.tipo == "TALLER" || CurrentUser?.tipo == "IMPRESION")
+            if (ProduccionDesarrollo.EsPerfilTaller(CurrentUser))
             {
-                btnImpresion.Visibility = Visibility.Visible;
-                gImpresion.Visibility = Visibility.Visible;
+                btnImpresion.Visibility = btnTerminado.Visibility = Visibility.Visible;
+                if (CurrentUser.tipo != "TERMINADO") gImpresion.Visibility = Visibility.Visible;
             }
-            if (CurrentUser?.tipo == "TERMINADO") btnTerminado.Visibility = Visibility.Visible;
-            if (CurrentUser?.tipo == "TALLER") btnTerminado.Visibility = Visibility.Visible;
 
             if (!EntornoAprobado.EsAislado)
             {
@@ -286,11 +289,61 @@ namespace ImpresosAlvarez
             this.Close();
         }
 
+        private static readonly RoutedCommand VolverAlMenu = new RoutedCommand();
+        private readonly HashSet<Window> modulosOperativos = new HashSet<Window>();
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Window, MainWindow> MenusOperativos =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Window, MainWindow>();
+
+        internal static MainWindow MenuDelModulo(Window modulo) =>
+            MenusOperativos.TryGetValue(modulo, out var menu) ? menu : modulo.Owner as MainWindow;
+
+        internal IEnumerable<T> ModulosAbiertos<T>() where T : Window => modulosOperativos.OfType<T>();
+
+        internal void MostrarModulo(Window modulo)
+        {
+            MenusOperativos.Add(modulo, this);
+            modulo.Owner = modulo is CobranzaPendiente ? this : null;
+            if (modulo.Owner == null && modulo.WindowStartupLocation == WindowStartupLocation.CenterOwner)
+                modulo.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            modulo.ShowInTaskbar = true;
+            if (modulo.ResizeMode == ResizeMode.NoResize)
+                modulo.ResizeMode = ResizeMode.CanMinimize;
+            PrepararAtajoDeMenu(modulo);
+            modulosOperativos.Add(modulo);
+            modulo.Closed += (s, e) =>
+            {
+                modulosOperativos.Remove(modulo);
+                MenusOperativos.Remove(modulo);
+            };
+            modulo.Show();
+        }
+
+        private void PrepararAtajoDeMenu(Window modulo)
+        {
+            System.Windows.Automation.AutomationProperties.SetHelpText(modulo,
+                "Ctrl+M activa el menú principal. Puedes volver al módulo desde la barra de tareas.");
+            modulo.CommandBindings.Add(new CommandBinding(VolverAlMenu, (s, e) => MostrarMenuPrincipal()));
+            modulo.InputBindings.Add(new KeyBinding(VolverAlMenu, Key.M, ModifierKeys.Control));
+        }
+
+        private void MostrarMenuPrincipal()
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+        }
+
+        private static void ActivarModulo(Window modulo)
+        {
+            if (modulo.WindowState == WindowState.Minimized) modulo.WindowState = WindowState.Normal;
+            modulo.Activate();
+        }
+
         private void btnNotas_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             VerCotizaciones cotizaciones = new VerCotizaciones() { Owner = this };
-            cotizaciones.Show();
+            MostrarModulo(cotizaciones);
         }
 
         private bool AbrirFiscalEnProduccion()
@@ -316,7 +369,7 @@ namespace ImpresosAlvarez
         private void btnCobranzaPendiente_Click(object sender, RoutedEventArgs e)
         {
             if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
-            new CobranzaPendiente() { Owner = this }.Show();
+            MostrarModulo(new CobranzaPendiente());
         }
 
         private void btnControlFacturas_Click(object sender, RoutedEventArgs e)
@@ -334,7 +387,7 @@ namespace ImpresosAlvarez
         private void btnCalculadora_Click(object sender, RoutedEventArgs e)
         {
             Calculadora calc = new Calculadora() { Owner = this };
-            calc.Show();
+            MostrarModulo(calc);
         }
 
         private bool PuedeRecepcion => CurrentUser?.tipo == "ADMIN" || CurrentUser?.tipo == "RECEPCION";
@@ -354,7 +407,7 @@ namespace ImpresosAlvarez
         {
             if (!MaterialesDesarrollo.ConsultarInventario(CurrentUser)) return;
             Existencias existencia = new Existencias() { Owner = this, Usuario = CurrentUser };
-            existencia.Show();
+            MostrarModulo(existencia);
         }
 
         private void btnMateriales_Click(object sender, RoutedEventArgs e)
@@ -381,14 +434,14 @@ namespace ImpresosAlvarez
         {
             if (!MaterialesDesarrollo.ConsultarInventario(CurrentUser)) return;
             Entradas entrada = new Entradas() { Owner = this, Usuario = CurrentUser };
-            entrada.Show();
+            MostrarModulo(entrada);
         }
 
         private void btnSalidas_Click(object sender, RoutedEventArgs e)
         {
             if (!MaterialesDesarrollo.ConsultarInventario(CurrentUser)) return;
             Salidas salida = new Salidas() { Owner = this, Usuario = CurrentUser };
-            salida.Show();
+            MostrarModulo(salida);
         }
 
         private void btnImpresion_Click(object sender, RoutedEventArgs e)
@@ -406,7 +459,7 @@ namespace ImpresosAlvarez
         {
             var area = (sender as Button)?.Tag as string;
             if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, area)) return;
-            new TableroSupervision(area) { Owner = this }.Show();
+            MostrarModulo(new TableroSupervision(area));
         }
 
         private void btnTablerosProduccion_Click(object sender, RoutedEventArgs e)
@@ -417,14 +470,14 @@ namespace ImpresosAlvarez
         private void btnTrabajosEnMili_Click(object sender, RoutedEventArgs e)
         {
             if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, ProduccionDesarrollo.Mili)) return;
-            new TrabajosImpresion(CurrentUser, ProduccionDesarrollo.Mili) { Owner = this }.Show();
+            MostrarModulo(new TrabajosImpresion(CurrentUser, ProduccionDesarrollo.Mili));
         }
 
         private void btnTrabajosEnImpresion_Click(object sender, RoutedEventArgs e)
         {
             if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, "IMPRESION")) return;
             TrabajosImpresion pendientes = new TrabajosImpresion(CurrentUser) { Owner = this };
-            pendientes.Show();
+            MostrarModulo(pendientes);
         }
 
         private void btnDiseno_Click(object sender, RoutedEventArgs e)
@@ -446,9 +499,9 @@ namespace ImpresosAlvarez
             {
                 disenoPruebas = new DisenoOrdenesPendientes(actor) { Owner = this, IdUsuario = CurrentUser.id_usuario };
                 disenoPruebas.Closed += (origen, evento) => disenoPruebas = null;
-                disenoPruebas.Show();
+                MostrarModulo(disenoPruebas);
             }
-            else disenoPruebas.Activate();
+            else ActivarModulo(disenoPruebas);
         }
 
         private void btnTablerosAreas_Click(object sender, RoutedEventArgs e)
@@ -458,41 +511,41 @@ namespace ImpresosAlvarez
             {
                 tablerosAreas = new TablerosAreas { Owner = this };
                 tablerosAreas.Closed += (origen, evento) => tablerosAreas = null;
-                tablerosAreas.Show();
+                MostrarModulo(tablerosAreas);
             }
-            else tablerosAreas.Activate();
+            else ActivarModulo(tablerosAreas);
         }
 
         private void btnNuevaOrden_Click(object sender, RoutedEventArgs e)
         {
             if (CurrentUser?.tipo != "ADMIN" && CurrentUser?.tipo != "RECEPCION") return;
             var orden = new NuevaOrden { Owner = this, UsuarioRecepcion = CurrentUser };
-            orden.Show();
+            MostrarModulo(orden);
         }
 
         private void btnReimprimirOrden_Click(object sender, RoutedEventArgs e)
         {
             ReimprimirOrden Re = new ReimprimirOrden() { Owner = this };
-            Re.Show();
+            MostrarModulo(Re);
         }
 
         private void btnTrabajosEntregados_Click(object sender, RoutedEventArgs e)
         {
             TrabajosEntregados entregados = new TrabajosEntregados() { Owner = this };
-            entregados.Show();
+            MostrarModulo(entregados);
         }
 
         private void btnServiciosProductos_Click(object sender, RoutedEventArgs e)
         {
             ControlServiciosProductos servicios = new ControlServiciosProductos() { Owner = this };
-            servicios.Show();
+            MostrarModulo(servicios);
         }
 
         private void btnTrabajosEnTerminado_Click(object sender, RoutedEventArgs e)
         {
             if (!ProduccionDesarrollo.PuedeOperar(CurrentUser, "TERMINADO")) return;
             TrabajosTerminado pendienste = new TrabajosTerminado() { Owner = this };
-            pendienste.Show();
+            MostrarModulo(pendienste);
         }
 
         private void btnTerminado_Click(object sender, RoutedEventArgs e)
@@ -509,7 +562,7 @@ namespace ImpresosAlvarez
         private void btnControlOrdenes_Click(object sender, RoutedEventArgs e)
         {
             ControlOrdenes ordenes = new ControlOrdenes() { Owner = this };
-            ordenes.Show();
+            MostrarModulo(ordenes);
         }
 
         private void btnSesion_Click(object sender, RoutedEventArgs e)
@@ -525,12 +578,18 @@ namespace ImpresosAlvarez
 
         private void btnControlFinanciero_Click(object sender, RoutedEventArgs e) => IngresosDesarrollo.Abrir(this, CurrentUser);
 
+        private void btnBonosOperativos_Click(object sender, RoutedEventArgs e)
+        {
+            if (CurrentUser?.tipo != "ADMIN" || !AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
+            MostrarModulo(new BonosOperativos(CurrentUser));
+        }
+
         private void btnControlUsuarios_Click(object sender, RoutedEventArgs e)
         {
             if (CurrentUser?.tipo != "ADMIN") return;
             if (!AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
             ControlUsuarios usuarios = new ControlUsuarios(CurrentUser) { Owner = this };
-            usuarios.Show();
+            MostrarModulo(usuarios);
         }
 
         private void btnAdministracion_Click(object sender, RoutedEventArgs e)
@@ -547,13 +606,13 @@ namespace ImpresosAlvarez
         private void btnSeguimiento_Click(object sender, RoutedEventArgs e)
         {
             SeguimientoOrdenes seg = new SeguimientoOrdenes(CurrentUser) { Owner = this };
-            seg.Show();
+            MostrarModulo(seg);
         }
 
         private void btnClientes_Click(object sender, RoutedEventArgs e)
         {
             ControlClientes clientes = new ControlClientes() { Owner = this };
-            clientes.Show();
+            MostrarModulo(clientes);
         }
 
         private void btnOrdenesSinFactura_Click(object sender, RoutedEventArgs e)
@@ -567,34 +626,34 @@ namespace ImpresosAlvarez
         {
             if (!PuedeRecepcion) return;
             ControlNotas notas = new ControlNotas() { Owner = this };
-            notas.Show();
+            MostrarModulo(notas);
         }
 
         private void btnClientesSinOrdenes_Click(object sender, RoutedEventArgs e)
         {
             ClientesSinOrdenes cso = new ClientesSinOrdenes() { Owner = this };
-            cso.Show();
+            MostrarModulo(cso);
         }
 
         private void btnVentaDirecta_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             NuevaVentaDirecta ventadirecta = new NuevaVentaDirecta(this) { Owner = this };
-            ventadirecta.Show();
+            MostrarModulo(ventadirecta);
         }
 
         private void btnReporteVentasDirectas_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             ReporteVentasDirectas reporte = new ReporteVentasDirectas() { Owner = this };
-            reporte.Show();
+            MostrarModulo(reporte);
         }
 
         private void btnCorteDiario_Click(object sender, RoutedEventArgs e)
         {
             if (!PuedeRecepcion) return;
             CorteDiario corte = new CorteDiario() { Owner = this };
-            corte.Show();
+            MostrarModulo(corte);
         }
 
         private void btnFacturasPendientesPago_Click(object sender, RoutedEventArgs e)
@@ -607,7 +666,7 @@ namespace ImpresosAlvarez
         {
             if (!PuedeRecepcion) return;
             NotasPendientesPorPagar pendientes = new NotasPendientesPorPagar() { Owner = this };
-            pendientes.Show();
+            MostrarModulo(pendientes);
         }
     }
 }

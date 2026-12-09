@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Data.Entity;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,6 +20,7 @@ namespace ImpresosAlvarez
         private readonly DispatcherTimer refresco = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
         private List<TrabajoTaller> trabajos = new List<TrabajoTaller>();
         private Usuarios actor;
+        private bool cargando, recargaPendiente, cerrada;
         private TrabajoTaller Elegida => dgTrabajos.SelectedItem as TrabajoTaller;
         private int? ResponsableElegido => (Responsable.SelectedItem as ProduccionDesarrollo.Persona)?.Id;
 
@@ -26,7 +28,8 @@ namespace ImpresosAlvarez
         {
             InitializeComponent();
             MenuReimpresion.Agregar(dgTrabajos,f=>((TrabajoTaller)f).numero);
-            refresco.Tick += (s,e) => CargarOrdenes();
+            refresco.Tick += (s,e) => { if (!cargando) CargarOrdenes(); };
+            StateChanged += (s,e) => { if (WindowState != WindowState.Minimized) CargarOrdenes(); };
         }
 
         internal TrabajosImpresion(Usuarios usuario, string area = "IMPRESION") : this()
@@ -37,9 +40,8 @@ namespace ImpresosAlvarez
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            if (actor == null) actor = (Owner as MainWindow)?.CurrentUser;
+            if (actor == null) actor = MainWindow.MenuDelModulo(this)?.CurrentUser;
             if (!AutoridadVigente) { Close(); return; }
-            ActualizarPersonal();
             if (EsMili)
             {
                 ColumnaProcesoMili.Visibility = Visibility.Visible;
@@ -56,6 +58,7 @@ namespace ImpresosAlvarez
 
         private void Window_Closed(object sender, EventArgs e)
         {
+            cerrada = true;
             refresco.Stop();
             FlujoDisenoPruebas.OrdenesActualizadas -= Cambiaron;
         }
@@ -64,9 +67,8 @@ namespace ImpresosAlvarez
         private void btnCancelar_Click(object sender, RoutedEventArgs e) => Close();
         private void btnMostrarTodas_Click(object sender, RoutedEventArgs e) { tbBuscar.Clear(); CargarOrdenes(); tbBuscar.Focus(); }
 
-        private void ActualizarPersonal()
+        private void ActualizarPersonal(List<ProduccionDesarrollo.Persona> actuales)
         {
-            var actuales=ProduccionDesarrollo.Personal(Area);
             var anterior=(Responsable.ItemsSource as System.Collections.Generic.IEnumerable<ProduccionDesarrollo.Persona>)?.ToArray();
             if(anterior!=null && anterior.Select(p=>p.Id+"|"+p.Nombre).SequenceEqual(actuales.Select(p=>p.Id+"|"+p.Nombre)))return;
             var encargado=Responsable.SelectedValue;
@@ -74,21 +76,40 @@ namespace ImpresosAlvarez
             if(encargado!=null)Responsable.SelectedValue=encargado;
         }
 
-        public void CargarOrdenes()
+        public async void CargarOrdenes()
         {
+            if (cerrada || !IsLoaded || WindowState == WindowState.Minimized) return;
+            if (cargando) { recargaPendiente = true; return; }
+            cargando = true;
             try
             {
-                ActualizarPersonal();
-                var filas = ProduccionDesarrollo.Consultar(Area).Where(f=>f.Etapa==Area).ToList();
-                using(var db=new ImpresosBDEntities())
+                var lectura = await Task.Run(() =>
                 {
-                    var anteriores = (EsMili ? new List<vOrdenesImpresion>() : db.vOrdenesImpresion.AsNoTracking().Where(o=>o.estado==Area).ToList())
-                        .GroupBy(o=>o.id_orden).ToDictionary(g=>g.Key,g=>g.OrderByDescending(x=>x.id_impresion).First());
-                    trabajos=filas.Select(f=>new TrabajoTaller(f, anteriores.TryGetValue(f.Id,out var anterior)?anterior:null)).ToList();
-                }
+                    var personal = ProduccionDesarrollo.Personal(Area);
+                    var filas = ProduccionDesarrollo.Consultar(Area).Where(f => f.Etapa == Area).ToList();
+                    using (var db = new ImpresosBDEntities())
+                    {
+                        var anteriores = (EsMili ? new List<vOrdenesImpresion>() : db.vOrdenesImpresion.AsNoTracking().Where(o => o.estado == Area).ToList())
+                            .GroupBy(o => o.id_orden).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.id_impresion).First());
+                        return new { Personal = personal, Trabajos = filas.Select(f => new TrabajoTaller(f,
+                            anteriores.TryGetValue(f.Id, out var anterior) ? anterior : null)).ToList() };
+                    }
+                });
+                if (cerrada || WindowState == WindowState.Minimized || recargaPendiente) return;
+                ActualizarPersonal(lectura.Personal);
+                trabajos = lectura.Trabajos;
                 Mostrar();
             }
-            catch(Exception ex) { Aviso.Text=ex.GetBaseException().Message; }
+            catch (Exception ex) { if (!cerrada) Aviso.Text = ex.GetBaseException().Message; }
+            finally
+            {
+                cargando = false;
+                if (recargaPendiente)
+                {
+                    recargaPendiente = false;
+                    CargarOrdenes();
+                }
+            }
         }
 
         private void Buscar_Cambio(object sender, TextChangedEventArgs e) { if(IsLoaded)Mostrar(); }
@@ -108,8 +129,10 @@ namespace ImpresosAlvarez
             int? id=Elegida?.Operacion.Id;
             string filtro=tbBuscar.Text.Trim().TrimStart('#');
             var filas=trabajos.Where(f=>MaterialesDesarrollo.CoincideMaterial(filtro,f.numero,f.Cliente,f.nombre_trabajo,f.Operacion.Especificaciones))
-                .OrderBy(f=>!string.IsNullOrWhiteSpace(f.fecha_fin)).ThenBy(f=>f.Operacion.Riesgo)
-                .ThenByDescending(f=>f.Operacion.Prioridad=="URGENTE").ThenBy(f=>f.Operacion.Id).ToList();
+                .OrderBy(f=>string.IsNullOrWhiteSpace(f.fecha_fin))
+                .ThenByDescending(f=>f.Operacion.Fin ?? FlujoDisenoPruebas.LeerFecha(f.fecha_fin))
+                .ThenBy(f=>SemaforoEntrega.Calcular(f.Operacion.FechaEntrega,false).Orden)
+                .ThenBy(f=>f.Operacion.FechaEntrega ?? DateTime.MaxValue).ThenByDescending(f=>f.Operacion.Prioridad=="URGENTE").ThenBy(f=>f.Operacion.Id).ToList();
             dgTrabajos.ItemsSource=filas;
             dgTrabajos.SelectedItem=filas.FirstOrDefault(f=>f.Operacion.Id==id)??(filas.Count==1?filas[0]:null);
             Botones();
@@ -156,7 +179,7 @@ namespace ImpresosAlvarez
         {
             if (Elegida == null)
             {
-                Aviso.Text = "Selecciona un folio de Impresión en la tabla.";
+                Aviso.Text="Selecciona un folio de " + NombreArea + " en la tabla.";
                 return false;
             }
             if (!AutoridadVigente)

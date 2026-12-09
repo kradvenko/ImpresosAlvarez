@@ -154,7 +154,7 @@ namespace ImpresosAlvarez
         private void Button_Click_2(object sender, RoutedEventArgs e)
         {
             if(guardandoNota)return;
-            if(!(Owner is MainWindow principal) || !AccesosAreaDesarrollo.Vigente(principal.CurrentUser))return;
+            if(!(MainWindow.MenuDelModulo(this) is MainWindow principal) || !AccesosAreaDesarrollo.Vigente(principal.CurrentUser))return;
             guardandoNota=true;
             var boton=(Button)sender;
             boton.IsEnabled=false;

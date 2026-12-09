@@ -60,6 +60,7 @@ namespace ImpresosAlvarez
 
         internal void AplicarOrden(Ordenes Anterior)
         {
+            if (_Parent.SeleccionarReferenciaEnEdicion(Anterior)) return;
             const string prefijo = "[PRUEBA] ";
             string trabajo = Anterior.nombre_trabajo ?? "";
             if (EntornoAprobado.Desarrollo && trabajo.StartsWith(prefijo, StringComparison.Ordinal)) trabajo = trabajo.Substring(prefijo.Length);
@@ -67,6 +68,7 @@ namespace ImpresosAlvarez
             _Parent.cbTipoOrden.SelectedIndex = lona ? 1 : 0;
             if (lona)
             {
+                using (var db = new ImpresosBDEntities()) _Parent.MostrarMateriales(DetalleLona.Leer(db, Anterior));
                 _Parent.tbTelefono.Text = Anterior.telefono;
                 _Parent.tbSolicita.Text = Anterior.solicitante;
                 _Parent.tbNombreTrabajoLona.Text = trabajo;
