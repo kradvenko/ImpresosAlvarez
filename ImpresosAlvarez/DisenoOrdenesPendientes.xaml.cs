@@ -57,7 +57,7 @@ namespace ImpresosAlvarez
 
         private string TipoVisible => (FiltroTipoDiseno?.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
 
-        private static bool PendienteDeIncorporar(OrdenTablero orden) => !EntornoAprobado.EsAislado &&
+        private static bool PendienteDeIncorporar(OrdenTablero orden) =>
             !orden.Operativa && orden.Departamento == "DISEÑO";
 
         private static string NombreConexion => EntornoAprobado.EsAislado ? "LocalDB" : "SQL Server";
@@ -74,7 +74,7 @@ namespace ImpresosAlvarez
             string estado = EstadoVista;
             return datos.Where(o => o.Area == Vista && Coincide(o, Buscar.Text) &&
                 (TipoVisible == "" || o.TipoDiseno == TipoVisible) &&
-                (estado == "Todos" || (estado == "Activas" ? (o.Operativa && o.Estado != "Terminada") || PendienteDeIncorporar(o) :
+                (estado == "Todos" || (estado == "Activas" ? o.Departamento == "DISEÑO" && o.Estado != "Terminada" :
                  estado == "Por transferir" ? o.Departamento == "DISEÑO" && o.Responsable != "" &&
                      (o.Estado == "Asignada" || o.Estado == "En proceso" || o.Estado == "Terminada") : o.Estado == estado))).ToList();
         }
@@ -205,7 +205,7 @@ namespace ImpresosAlvarez
                     panel.Children.Add(titulo);panel.Children.Add(lista);
                     ColumnasArea.Children.Add(new Border{Child=panel,Margin=new Thickness(4),Padding=new Thickness(6),
                         MinWidth=220,Background=System.Windows.Media.Brushes.White,CornerRadius=new CornerRadius(5)});
-                    Llenar(lista,titulo,nombre==""?"Cola general":nombre,visibles.Where(f=>f.Orden.Responsable==nombre));
+                    Llenar(lista,titulo,nombre==""?"Cola general":nombre,visibles.Where(f=>string.Equals(f.Orden.Responsable,nombre,StringComparison.OrdinalIgnoreCase)));
                     columnas.Add(lista);
                 }
                 listas=columnas.ToArray();
