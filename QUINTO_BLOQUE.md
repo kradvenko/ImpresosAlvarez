@@ -105,3 +105,10 @@ Orden exacto: SQL/150_CapturaYEdicionOrdenes.sql y luego SQL/160_BonosOperativos
 - A · QUINTO_BLOQUE.md
 - A · SQL/150_CapturaYEdicionOrdenes.sql
 - A · SQL/160_BonosOperativos.sql
+
+## Corrección de visibilidad en Diseño y Plotter
+
+- La lectura anterior descartaba una orden cuyo destino en Ordenes era DISEÑO cuando su registro secundario todavía decía Recepción. El estado de Ordenes decide si la orden pertenece a la cola. Las órdenes con ese desfase aparecen sin responsable y pendientes de incorporar. La asignación reutiliza el registro compatible en la misma transacción y conserva sus movimientos previos. Cuando existen tiempos o responsables previos incompatibles, la asignación sigue protegida.
+- La corrección conserva las vistas independientes de Diseño gráfico y Plotter y la consulta del tablero. Se reprodujo la exclusión con la versión anterior y se comprobó el refresco automático con folios ficticios en el ADATA.
+- Se probaron los recorridos Recepción, Diseño, Impresión, Mili, Terminado y Por entregar, y Recepción, Plotter y Por entregar. Se conservaron folios e historial.
+- No requiere scripts nuevos ni repetir el 150 o el 160. Ambos se aplicaron previamente en producción. Facturación conserva su implementación. Para revertir esta corrección se puede publicar nuevamente la compilación anterior o devolver el acceso del ADATA a Pruebas_QuintoBloque_Etapa2_PDF_Final.

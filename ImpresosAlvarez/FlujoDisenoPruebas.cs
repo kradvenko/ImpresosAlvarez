@@ -123,7 +123,7 @@ WHERE ingresada_utc >= @inicio AND ingresada_utc < @fin;", c))
             const string sql = @"
 SELECT o.id_orden,o.numero,o.tipo_orden,o.nombre_trabajo,o.especificaciones,c.nombre,o.prioridad,
        f.estado,f.area,COALESCE(personal.nombre COLLATE DATABASE_DEFAULT,f.responsable),f.version_fila,f.terminada_utc,
-       COALESCE(propia.fecha_entrega, historica.fecha_entrega), ultima.nombre, f.ingresada_utc, o.inicio_diseno, f.iniciada_utc, o.estado, o.tipo_diseno,
+       COALESCE(NULLIF(LTRIM(RTRIM(propia.fecha_entrega)),N''), historica.fecha_entrega), ultima.nombre, f.ingresada_utc, o.inicio_diseno, f.iniciada_utc, o.estado, o.tipo_diseno,
        CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit), asignacion.momento_utc,f.id_responsable_operativo,o.cantidad
 FROM dbo.Ordenes o
 LEFT JOIN dbo.FlujoDisenoPruebas f ON f.id_orden=o.id_orden
@@ -134,15 +134,15 @@ OUTER APPLY (SELECT TOP(1) m.momento_utc FROM dbo.MovimientosDisenoPruebas m
  WHERE m.id_orden=o.id_orden AND (m.id_responsable_operativo=f.id_responsable_operativo OR (m.id_responsable_operativo IS NULL AND m.nuevo=f.responsable)) AND m.accion IN(N'Asignar',N'Reasignar',N'Tomar')
  ORDER BY m.id_movimiento DESC) asignacion
 OUTER APPLY (SELECT TOP(1) b.fecha_entrega FROM dbo.Bitacora b
-             WHERE f.id_orden IS NULL AND b.id_orden=o.id_orden
+             WHERE b.id_orden=o.id_orden
              AND NULLIF(LTRIM(RTRIM(b.fecha_entrega)),N'') IS NOT NULL
+             AND NULLIF(LTRIM(RTRIM(propia.fecha_entrega)),N'') IS NULL
              ORDER BY b.id_bitacora DESC) historica
 OUTER APPLY (SELECT TOP(1) u.nombre FROM dbo.Disenos d JOIN dbo.Usuarios u ON u.id_usuario=d.id_usuario
              WHERE f.id_orden IS NULL AND d.id_orden=o.id_orden ORDER BY d.id_diseno DESC) ultima
 WHERE (@id IS NULL OR o.id_orden=@id) AND ((@recepcion=1 AND f.estado=N'Recepción' AND o.estado=N'RECEPCION')
    OR (@recepcion=0 AND (
-       (o.estado=N'DISEÑO' AND (f.id_orden IS NULL OR f.estado<>N'Recepción'))
-       OR f.estado=N'Terminada'
+       o.estado=N'DISEÑO' OR f.estado=N'Terminada'
    )));";
             var filas = new List<OrdenTablero>();
             using (var c = Conexion())
@@ -157,7 +157,13 @@ WHERE (@id IS NULL OR o.id_orden=@id) AND ((@recepcion=1 AND f.estado=N'Recepci�
                 {
                     while (r.Read())
                     {
-                        bool operativa = !r.IsDBNull(7);
+                        string departamento = Texto(r,17).Trim();
+                        if (departamento.Equals("DISEÑO", StringComparison.OrdinalIgnoreCase)) departamento = "DISEÑO";
+                        string estado = Texto(r,7).Trim();
+                        // El destino se guarda en Ordenes. Un registro de Recepción anterior no debe ocultarlo.
+                        bool pendienteDeIncorporar = departamento == "DISEÑO" &&
+                            (string.IsNullOrEmpty(estado) || estado.Equals("Recepción", StringComparison.OrdinalIgnoreCase));
+                        bool operativa = !r.IsDBNull(10) && !pendienteDeIncorporar;
                         string modalidad = Texto(r,2);
                         filas.Add(new OrdenTablero
                         {
@@ -165,18 +171,20 @@ WHERE (@id IS NULL OR o.id_orden=@id) AND ((@recepcion=1 AND f.estado=N'Recepci�
                             Cantidad = r.IsDBNull(22) ? (int?)null : r.GetInt32(22),
                             Modalidad = modalidad, Trabajo = Texto(r,3), Descripcion = Texto(r,4),
                             Cliente = Texto(r,5), Prioridad = Texto(r,6),
-                            Estado = operativa ? r.GetString(7) : "Histórica",
-                            Area = operativa ? r.GetString(8) : (modalidad.Trim() == "LONA/VINIL" ? "Plotter" : "Diseño"),
-                            Responsable = Texto(r,9), ResponsableId=r.IsDBNull(21)?(int?)null:r.GetInt32(21), Version = operativa ? (byte[])r[10] : null,
-                            DiaFin = r.IsDBNull(11) ? (DateTime?)null : Local(r.GetDateTime(11)).Date,
+                            Estado = operativa ? estado : "Histórica",
+                            Area = AreaDiseno(Texto(r,8), modalidad),
+                            Responsable = pendienteDeIncorporar ? "" : Texto(r,9).Trim(),
+                            ResponsableId = operativa && !r.IsDBNull(21) ? (int?)r.GetInt32(21) : null,
+                            Version = operativa ? (byte[])r[10] : null,
+                            DiaFin = !operativa || r.IsDBNull(11) ? (DateTime?)null : Local(r.GetDateTime(11)).Date,
                             Entrega = LeerFecha(Texto(r,12)), Participante = Texto(r,13),
                             Ingreso = r.IsDBNull(14) ? LeerFecha(Texto(r,15)) : Local(r.GetDateTime(14)).Date,
                             Inicio = r.IsDBNull(16) ? (DateTime?)null : Local(r.GetDateTime(16)),
-                            Departamento = Texto(r,17),
+                            Departamento = departamento,
                             TipoDiseno = ClasificacionDiseno.Mostrar(Texto(r,18)),
                             EsperaAutorizacion = r.GetBoolean(19),
                             Asignada = r.IsDBNull(20) ? (DateTime?)null : Local(r.GetDateTime(20)),
-                            Fin = r.IsDBNull(11) ? (DateTime?)null : Local(r.GetDateTime(11))
+                            Fin = !operativa || r.IsDBNull(11) ? (DateTime?)null : Local(r.GetDateTime(11))
                         });
                     }
                 }
@@ -375,7 +383,9 @@ SELECT @nombre=nombre FROM dbo.Usuarios WITH(HOLDLOCK) WHERE id_usuario=@actor A
 IF @area IS NULL OR @nombre IS NULL OR NOT (@etapa IN(N'DISEÑO',N'IMPRESION',N'MILI'))
  OR EXISTS(SELECT 1 FROM dbo.CancelacionOrden WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND reactivada_utc IS NULL)
  THROW 51031,N'El folio ya no está activo o el colaborador no tiene acceso vigente.',1;
-IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id))
+IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND
+ (estado NOT IN(N'Recepción',N'') OR id_responsable_operativo IS NOT NULL OR NULLIF(LTRIM(RTRIM(responsable)),N'') IS NOT NULL
+  OR iniciada_utc IS NOT NULL OR terminada_utc IS NOT NULL)))
  OR (@etapa IN(N'IMPRESION',N'MILI') AND EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@etapa))
  THROW 51032,N'El folio ya fue incorporado. Actualiza la lista antes de asignarlo.',1;
 IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.Disenos WITH(HOLDLOCK) WHERE id_orden=@id AND
@@ -397,6 +407,9 @@ BEGIN
 END;
 IF @etapa=N'DISEÑO'
 BEGIN
+ UPDATE dbo.FlujoDisenoPruebas SET estado=N'Pendiente',
+   area=CASE WHEN LTRIM(RTRIM(area)) IN(N'Diseño',N'Plotter') THEN LTRIM(RTRIM(area)) ELSE @area END
+ WHERE id_orden=@id AND (estado IS NULL OR estado IN(N'Recepción',N''));
  INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,id_usuario)
  VALUES(@id,SYSUTCDATETIME(),@nombre,N'Incorporar',@actor);
  SELECT CONVERT(binary(8),version_fila) FROM dbo.FlujoDisenoPruebas WHERE id_orden=@id;
@@ -414,13 +427,21 @@ END;";
         internal static bool EsLona(Ordenes orden) =>
             string.Equals(orden?.tipo_orden?.Trim(),"LONA/VINIL",StringComparison.OrdinalIgnoreCase);
 
+        private static string AreaDiseno(string area, string modalidad)
+        {
+            area = area?.Trim();
+            if (string.Equals(area, "Plotter", StringComparison.OrdinalIgnoreCase)) return "Plotter";
+            if (string.Equals(area, "Diseño", StringComparison.OrdinalIgnoreCase)) return "Diseño";
+            return string.Equals(modalidad?.Trim(), "LONA/VINIL", StringComparison.OrdinalIgnoreCase) ? "Plotter" : "Diseño";
+        }
+
         internal static bool EsPlotter(Ordenes orden)
         {
             if (orden?.estado != "DISEÑO") return false;
             using (var db = new ImpresosBDEntities())
             {
                 string area = db.Database.SqlQuery<string>("SELECT area FROM dbo.FlujoDisenoPruebas WHERE id_orden=@p0;", orden.id_orden).SingleOrDefault();
-                return area == null ? EsLona(orden) : area == "Plotter";
+                return AreaDiseno(area, orden.tipo_orden) == "Plotter";
             }
         }
 
