@@ -183,7 +183,7 @@ namespace ImpresosAlvarez
                     .SetBackgroundColor(new DeviceRgb(0, 0, 0))
                     .SetFontColor(new DeviceRgb(255, 255, 255))
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(OrdenElegida.prioridad)));
+                    .Add(new Paragraph(NuevaOrden.EtiquetaUrgenciaPdf(OrdenElegida.prioridad)).SetMargin(0)));
 
                 //SEGUNDO RENGLON
                 PExc++;
@@ -754,7 +754,7 @@ namespace ImpresosAlvarez
                     .SetBackgroundColor(new DeviceRgb(0, 0, 0))
                     .SetFontColor(new DeviceRgb(255, 255, 255))
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
-                    .Add(new Paragraph(OrdenElegida.prioridad)));
+                    .Add(new Paragraph(NuevaOrden.EtiquetaUrgenciaPdf(OrdenElegida.prioridad)).SetMargin(0)));
 
                 //SEGUNDO RENGLON
                 PExc++;

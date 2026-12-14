@@ -1,4 +1,4 @@
-﻿<Window x:Class="ImpresosAlvarez.MainWindow"
+<Window x:Class="ImpresosAlvarez.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -827,7 +827,9 @@
             </Grid.RowDefinitions>
 
             <Button Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Tableros de Áreas" Click="btnTablerosProduccion_Click"/>
-            <Button x:Name="btnDisenoPendientes" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Operación de Diseño" Click="btnDisenoPendientes_Click"></Button>
+            <Button x:Name="btnDisenoPendientes" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Selección de trabajos" Click="btnDisenoPendientes_Click"></Button>
+            <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch"
+                    Content="Trabajos asignados" Click="btnDisenoAsignados_Click"/>
         </Grid>
 
         <Grid x:Name="gInventario" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" Margin="5" Visibility="Hidden">

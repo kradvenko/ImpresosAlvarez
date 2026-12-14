@@ -16,6 +16,10 @@
                             <ComboBox x:Name="Filtro" MinWidth="165" DisplayMemberPath="Value" SelectedValuePath="Key" SelectionChanged="Filtrar"/>
                             <Button Content="Nuevo colaborador" Margin="10,0,0,0" Padding="8,3" Click="Nuevo"/>
                         </StackPanel>
+                        <TabControl x:Name="Estados" DockPanel.Dock="Top" Margin="0,0,0,5" SelectionChanged="Filtrar">
+                            <TabItem Header="Activos"/>
+                            <TabItem Header="Inactivos"/>
+                        </TabControl>
                         <DataGrid x:Name="Lista" IsReadOnly="True" SelectionMode="Single" AutoGenerateColumns="False" RowHeight="29" ColumnHeaderHeight="34" SelectionChanged="Seleccionar">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Colaborador" Binding="{Binding Nombre}" Width="160" MinWidth="120"/>
@@ -28,7 +32,7 @@
                         <StackPanel>
                             <Label Content="Nombre del colaborador" Target="{Binding ElementName=Nombre}"/>
                             <TextBox x:Name="Nombre" MaxLength="50" Padding="5,3"/>
-                            <CheckBox x:Name="Activo" Margin="0,9,0,9" Content="Colaborador activo"/>
+                            <Button x:Name="EstadoColaborador" IsEnabled="False" Margin="0,9,0,9" HorizontalAlignment="Left" Padding="10,4" Content="Desactivar colaborador" Click="CambiarEstado"/>
                             <TextBlock Text="Áreas autorizadas" FontWeight="SemiBold"/>
                             <WrapPanel x:Name="Membresias" Margin="0,6,0,10"/>
                             <Button Content="Guardar colaborador" Click="Guardar" HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,16"/>

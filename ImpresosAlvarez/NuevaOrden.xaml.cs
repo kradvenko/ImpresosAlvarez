@@ -683,6 +683,8 @@ namespace ImpresosAlvarez
                     orden.prioridad = cbPrioridad.Text;
                     orden.fecha_negativo = dtpFechaNegativo.SelectedDate?.ToShortDateString() ?? "";
                     orden.especificaciones = lona ? tbDescripcionLona.Text : tbDescripcion.Text;
+                    orden.notas_recepcion = tbNotasRecepcion.Text;
+                    orden.otros_4 = tbNotas.Text;
                     orden.total = float.Parse(tbCotizacion.Text);
                     orden.anticipo = float.Parse(tbAnticipo.Text);
                     orden.costo_anterior = float.Parse(tbCostoAnterior.Text);
@@ -726,7 +728,6 @@ namespace ImpresosAlvarez
                     }
                     else
                     {
-                        orden.notas_recepcion = tbNotasRecepcion.Text;
                         orden.color_tintas = tbColorTintas.Text;
                         orden.tipo_papel = tbTipoPapel.Text;
                         orden.con_folio = cbConFolio.Text;
@@ -740,7 +741,6 @@ namespace ImpresosAlvarez
                         orden.copia_3 = cbTerceraCopia.Text;
                         orden.copia_4 = cbCuartaCopia.Text;
                         orden.otros_3 = tbOtros3.Text;
-                        orden.otros_4 = tbNotas.Text;
                         orden.pegado = chbPegado.IsChecked == true ? "SI" : "NO";
                         orden.engrapado = chbEngrapado.IsChecked == true ? "SI" : "NO";
                         orden.perforacion = chbPerforacion.IsChecked == true ? "SI" : "NO";
@@ -802,6 +802,9 @@ ELSE UPDATE dbo.Bitacora SET fecha_entrega=@p1 WHERE id_orden=@p0 AND
             FlujoDisenoPruebas.NotificarCambio();
             return id;
         }
+
+        internal static string EtiquetaUrgenciaPdf(string prioridad) =>
+            string.Equals(prioridad?.Trim(), "URGENTE", StringComparison.OrdinalIgnoreCase) ? "URGENTE" : "";
 
         private static string EntregaGuardada(ImpresosBDEntities db, int id) =>
             db.Bitacora.AsNoTracking().Where(b => b.id_orden == id && b.fecha_entrega != null && b.fecha_entrega != "")
@@ -950,7 +953,10 @@ VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? 
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                     .Add(new Paragraph(OrdenElegida.quien_recibio)));
 
-                table.AddCell(new Cell(1, 3).SetBackgroundColor(ColorConstants.BLACK).SetBorder(iText.Layout.Borders.Border.NO_BORDER));
+                table.AddCell(new Cell(1, 3).SetBackgroundColor(ColorConstants.BLACK).SetBorder(iText.Layout.Borders.Border.NO_BORDER)
+                    .SetFont(f).SetFontSize(16).SetBold().SetFontColor(ColorConstants.WHITE)
+                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.RIGHT)
+                    .Add(new Paragraph(EtiquetaUrgenciaPdf(OrdenElegida.prioridad)).SetMargin(0)));
                 table.AddCell(new Cell(1, 5).SetFont(f).SetFontSize(16).SetBold()
                     .SetBackgroundColor(ColorConstants.BLACK).SetFontColor(ColorConstants.WHITE)
                     .Add(new Paragraph(tipoDiseno).SetMargin(0)));
@@ -1518,7 +1524,10 @@ VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? 
                     .SetBorder(iText.Layout.Borders.Border.NO_BORDER)
                     .Add(new Paragraph(OrdenElegida.quien_recibio)));
 
-                table.AddCell(new Cell(1, 3).SetBackgroundColor(ColorConstants.BLACK).SetBorder(iText.Layout.Borders.Border.NO_BORDER));
+                table.AddCell(new Cell(1, 3).SetBackgroundColor(ColorConstants.BLACK).SetBorder(iText.Layout.Borders.Border.NO_BORDER)
+                    .SetFont(f).SetFontSize(16).SetBold().SetFontColor(ColorConstants.WHITE)
+                    .SetTextAlignment(iText.Layout.Properties.TextAlignment.RIGHT)
+                    .Add(new Paragraph(EtiquetaUrgenciaPdf(OrdenElegida.prioridad)).SetMargin(0)));
                 table.AddCell(new Cell(1, 5).SetFont(f).SetFontSize(16).SetBold()
                     .SetBackgroundColor(ColorConstants.BLACK).SetFontColor(ColorConstants.WHITE)
                     .Add(new Paragraph(tipoDiseno).SetMargin(0)));

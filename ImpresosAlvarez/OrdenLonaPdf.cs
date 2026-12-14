@@ -75,7 +75,19 @@ namespace ImpresosAlvarez
             Franja(28, 171);
             Texto("Orden", folio, 190, 51, 112, 13, true);
             Texto("Orden anterior", o.orden_anterior, 449, 51, 121);
-            Texto("Recibe", o.quien_recibio, 642, 51, 174);
+            string urgencia = NuevaOrden.EtiquetaUrgenciaPdf(o.prioridad);
+            bool urgente = urgencia.Length != 0;
+            Texto("Recibe", o.quien_recibio, 642, 51, urgente ? 89 : 174);
+            if (urgente)
+            {
+                float x = Izquierda + 738 * Escala;
+                float baseTexto = TopeFranja - (51 - InicioFranja) * Escala;
+                lienzo.SaveState().SetFillColor(ColorConstants.BLACK)
+                    .Rectangle(x, baseTexto - 2, 80 * Escala, 13).Fill()
+                    .SetFillColor(ColorConstants.WHITE);
+                Escribir(urgencia, negrita, 10, x + 5, baseTexto);
+                lienzo.RestoreState();
+            }
             Texto("Empresa", c.nombre, 180, 75, 254);
             Texto("Solicitante", o.solicitante, 540, 75, 275);
             Texto("Whats", o.telefono, 90, 103, 163);
@@ -85,7 +97,6 @@ namespace ImpresosAlvarez
             Marca(o.envio_a == "LO TRAJO", 812, 99);
             Texto("Fecha solicita", Unir(o.fecha_solicita, o.hora_solicita), 142, 132, 181);
             Texto("Entrega", entrega, 442, 132, 191, 10, true);
-            bool urgente = string.Equals(o.prioridad?.Trim(), "URGENTE", StringComparison.OrdinalIgnoreCase);
             Marca(urgente, 809, 127);
             Marca(!urgente && string.Equals(o.prioridad?.Trim(), "NORMAL", StringComparison.OrdinalIgnoreCase), 714, 127);
             Texto("Nombre de trabajo", o.nombre_trabajo, 244, 159, 562, 10, true);
@@ -143,6 +154,7 @@ namespace ImpresosAlvarez
             }
 
             Fila("NOTAS", Unir(o.otros_4, o.notas_recepcion));
+            Fila("RUTA", o.ruta);
             foreach (var dato in adicionales) Fila("DETALLE", dato);
             if (EntornoAprobado.EsAislado)
             {

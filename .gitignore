@@ -351,3 +351,6 @@ MigrationBackup/
 
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
+
+# Instalación local del ADATA y su configuración de pruebas
+/Pruebas_MejorasOperativas/

@@ -124,7 +124,7 @@ WHERE ingresada_utc >= @inicio AND ingresada_utc < @fin;", c))
 SELECT o.id_orden,o.numero,o.tipo_orden,o.nombre_trabajo,o.especificaciones,c.nombre,o.prioridad,
        f.estado,f.area,COALESCE(personal.nombre COLLATE DATABASE_DEFAULT,f.responsable),f.version_fila,f.terminada_utc,
        COALESCE(NULLIF(LTRIM(RTRIM(propia.fecha_entrega)),N''), historica.fecha_entrega), ultima.nombre, f.ingresada_utc, o.inicio_diseno, f.iniciada_utc, o.estado, o.tipo_diseno,
-       CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit), asignacion.momento_utc,f.id_responsable_operativo,o.cantidad
+       CAST(CASE WHEN EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit), asignacion.momento_utc,f.id_responsable_operativo,o.cantidad,o.ruta
 FROM dbo.Ordenes o
 LEFT JOIN dbo.FlujoDisenoPruebas f ON f.id_orden=o.id_orden
 LEFT JOIN dbo.ColaboradorOperativo personal ON personal.id_usuario=f.id_responsable_operativo
@@ -169,6 +169,7 @@ WHERE (@id IS NULL OR o.id_orden=@id) AND ((@recepcion=1 AND f.estado=N'Recepci�
                         {
                             Id = r.GetInt32(0), Numero = r.GetDouble(1).ToString("0.##", Cultura),
                             Cantidad = r.IsDBNull(22) ? (int?)null : r.GetInt32(22),
+                            Ruta = Texto(r,23),
                             Modalidad = modalidad, Trabajo = Texto(r,3), Descripcion = Texto(r,4),
                             Cliente = Texto(r,5), Prioridad = Texto(r,6),
                             Estado = operativa ? estado : "Histórica",
@@ -484,18 +485,53 @@ END;";
         {
             using(var c=Conexion())
             using(var cmd=new SqlCommand(@"
-SELECT TOP(1) motivo FROM dbo.MovimientosDisenoPruebas
-WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC;",c))
+SELECT COALESCE(
+ (SELECT TOP(1) motivo FROM dbo.MovimientosDisenoPruebas
+  WHERE id_orden=@id AND accion=N'Plan de procesos' ORDER BY id_movimiento DESC),
+ CASE WHEN EXISTS(SELECT 1 FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@id AND accion=N'Ruta de archivos') THEN N'' END);",c))
             {
                 cmd.Parameters.Add("@id",SqlDbType.Int).Value=orden.id_orden;
                 c.Open();
-                var plan=NormalizarPlan(cmd.ExecuteScalar() as string);
-                return plan??PlanAntiguo(orden.ruta);
+                var plan = cmd.ExecuteScalar() as string;
+                return plan == null ? PlanAntiguo(orden.ruta) : NormalizarPlan(plan);
             }
         }
 
         private static string PlanAntiguo(string valor) =>
             valor?.IndexOf('>')>=0?NormalizarPlan(valor):null;
+
+        internal static void GuardarRuta(int id, Usuarios usuario, string anterior, string texto)
+        {
+            if ((usuario?.tipo != "ADMIN" && usuario?.tipo != "DISEÑO") || !AccesosAreaDesarrollo.Vigente(usuario))
+                throw new InvalidOperationException("Se requiere una sesión vigente de Diseño o Administración.");
+            using (var db = new ImpresosBDEntities())
+            using (var tx = db.Database.BeginTransaction())
+            {
+                if (db.Database.SqlQuery<int>(@"
+SELECT id_orden FROM dbo.Ordenes WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@p0 AND estado=N'DISEÑO';",id).SingleOrDefault() != id)
+                    throw new InvalidOperationException("El folio ya no está en Diseño o Plotter.");
+                var orden = db.Ordenes.Single(o=>o.id_orden==id);
+                if (!string.Equals(orden.ruta ?? "", anterior ?? "", StringComparison.Ordinal))
+                    throw new InvalidOperationException("La ruta cambió en otra estación. Vuelve a seleccionar el folio.");
+                string ruta = string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+                if (string.Equals(orden.ruta, ruta, StringComparison.Ordinal)) return;
+
+                // Las primeras versiones también guardaban planes en Ordenes.ruta. Conserva su efecto al editar la carpeta.
+                string planAntiguo = PlanAntiguo(orden.ruta);
+                if (planAntiguo != null)
+                    db.Database.ExecuteSqlCommand(@"
+INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,id_usuario,motivo)
+SELECT @p0,SYSUTCDATETIME(),@p1,N'Plan de procesos',@p2,@p3
+WHERE NOT EXISTS(SELECT 1 FROM dbo.MovimientosDisenoPruebas WHERE id_orden=@p0 AND accion IN(N'Plan de procesos',N'Ruta de archivos'));",
+                        id, usuario.nombre, usuario.id_usuario, planAntiguo);
+                db.Database.ExecuteSqlCommand(@"
+INSERT dbo.MovimientosDisenoPruebas(id_orden,momento_utc,actor,accion,id_usuario)
+VALUES(@p0,SYSUTCDATETIME(),@p1,N'Ruta de archivos',@p2);", id, usuario.nombre, usuario.id_usuario);
+                orden.ruta = ruta;
+                db.SaveChanges();
+                tx.Commit();
+            }
+        }
 
         internal static string AvisoRutaArchivos(string ruta)
         {
@@ -787,6 +823,7 @@ SELECT 1;";
             internal int Id;
             internal string Numero, Modalidad, Trabajo, Descripcion, Cliente, Prioridad, Estado, Area, Responsable, Participante, Departamento, TipoDiseno;
             internal int? ResponsableId;
+            internal string Ruta;
             internal int? Cantidad;
             internal bool EsperaAutorizacion;
             internal byte[] Version;

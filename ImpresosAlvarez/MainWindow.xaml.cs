@@ -31,6 +31,7 @@ namespace ImpresosAlvarez
         public Usuarios CurrentUser;
         private TablerosAreas tablerosAreas;
         private DisenoOrdenesPendientes disenoPruebas;
+        private DisenoOrdenesPendientes disenoAsignados;
         private readonly DispatcherTimer vigencia=new DispatcherTimer{Interval=TimeSpan.FromSeconds(30)};
         private bool comprobandoSesion;
 
@@ -491,17 +492,24 @@ namespace ImpresosAlvarez
             gDiseno.Visibility = Visibility.Visible;
         }
 
-        private void btnDisenoPendientes_Click(object sender, RoutedEventArgs e)
+        private void btnDisenoPendientes_Click(object sender, RoutedEventArgs e) => AbrirOperacionDiseno(false);
+        private void btnDisenoAsignados_Click(object sender, RoutedEventArgs e) => AbrirOperacionDiseno(true);
+
+        private void AbrirOperacionDiseno(bool asignados)
         {
             string actor = Login.ActorDeDiseno(CurrentUser);
             if (actor == null) return;
-            if (disenoPruebas == null)
+            var existente = asignados ? disenoAsignados : disenoPruebas;
+            if (existente != null) { ActivarModulo(existente); return; }
+            var ventana = new DisenoOrdenesPendientes(actor, false, asignados) { Owner = this, IdUsuario = CurrentUser.id_usuario };
+            if (asignados) disenoAsignados = ventana;
+            else disenoPruebas = ventana;
+            ventana.Closed += (origen, evento) =>
             {
-                disenoPruebas = new DisenoOrdenesPendientes(actor) { Owner = this, IdUsuario = CurrentUser.id_usuario };
-                disenoPruebas.Closed += (origen, evento) => disenoPruebas = null;
-                MostrarModulo(disenoPruebas);
-            }
-            else ActivarModulo(disenoPruebas);
+                if (asignados) disenoAsignados = null;
+                else disenoPruebas = null;
+            };
+            MostrarModulo(ventana);
         }
 
         private void btnTablerosAreas_Click(object sender, RoutedEventArgs e)

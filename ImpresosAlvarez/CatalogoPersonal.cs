@@ -65,7 +65,10 @@ SELECT COUNT(*) FROM
             nombre=string.Join(" ",(nombre??"").Split((char[])null,StringSplitOptions.RemoveEmptyEntries));
             var membresias=areas.Distinct().ToArray();
             if(nombre.Length==0 || nombre.Length>50)throw new InvalidOperationException("Escribe un nombre de hasta 50 caracteres.");
-            if(membresias.Any(a=>!AccesosAreaDesarrollo.Areas.Contains(a)))throw new InvalidOperationException("Área no reconocida.");
+            if(membresias.Any(a=>!AccesosAreaDesarrollo.AreasPersonal.Contains(a)))throw new InvalidOperationException("Área no reconocida.");
+            bool reparto = membresias.Contains(AccesosAreaDesarrollo.Reparto);
+            if (reparto && membresias.Length != 1)
+                throw new InvalidOperationException("Reparto se registra sin áreas de acceso operativo.");
             if(id==actor.id_usuario && (!activo || !membresias.Contains("ADMIN")))
                 throw new InvalidOperationException("Conserva tu acceso activo a Administración.");
 
@@ -76,6 +79,10 @@ SELECT COUNT(*) FROM
 SELECT COUNT(*) FROM dbo.ColaboradorOperativo WITH(UPDLOCK,HOLDLOCK)
 WHERE nombre=@p0 AND id_usuario<>@p1;",nombre,id??-1).Single()!=0)
                     throw new InvalidOperationException("El nombre ya existe. Agrega áreas al registro que ya está en el catálogo.");
+                if (reparto && id.HasValue && db.Database.SqlQuery<int>(@"
+SELECT COUNT(*) FROM dbo.Usuarios WITH(UPDLOCK,HOLDLOCK) WHERE id_usuario=@p0 AND tipo<>N'COLABORADOR'
+ AND NULLIF(LTRIM(RTRIM(pass)),N'') IS NOT NULL;", id.Value).Single() != 0)
+                    throw new InvalidOperationException("Este registro conserva un acceso individual. Selecciona un colaborador sin acceso al sistema para Reparto.");
                 if(membresias.Contains("ADMIN") || membresias.Contains("MELE"))
                 {
                     foreach(string especial in membresias.Where(a=>a=="ADMIN" || a=="MELE"))
@@ -108,6 +115,19 @@ SELECT CONVERT(int,SCOPE_IDENTITY());",nombre,activo?"ACTIVO":"INACTIVO").Single
             }
             FlujoDisenoPruebas.NotificarCambio();
             return id.Value;
+        }
+
+        internal static void CambiarEstado(Usuarios actor, int id, bool activo)
+        {
+            ExigirAdmin(actor);
+            if (id == actor.id_usuario && !activo)
+                throw new InvalidOperationException("Conserva tu acceso activo a Administración.");
+            using (var db = new ImpresosBDEntities())
+                if (db.Database.ExecuteSqlCommand(@"
+UPDATE u SET estado=@p1 FROM dbo.Usuarios u JOIN dbo.ColaboradorOperativo p ON p.id_usuario=u.id_usuario
+WHERE u.id_usuario=@p0 AND u.estado=@p2;", id, activo ? "ACTIVO" : "INACTIVO", activo ? "INACTIVO" : "ACTIVO") != 1)
+                    throw new InvalidOperationException("El estado del colaborador cambió. Actualiza el catálogo.");
+            FlujoDisenoPruebas.NotificarCambio();
         }
 
         internal static List<AccesosAreaDesarrollo.Persona> SinVincular(Usuarios actor)

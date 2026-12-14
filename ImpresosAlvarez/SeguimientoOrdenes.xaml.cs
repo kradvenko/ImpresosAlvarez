@@ -355,11 +355,9 @@ namespace ImpresosAlvarez
                 ListaClientes = dbContext.Clientes.ToList();
                 tbClientes.AutoCompleteSource = ListaClientes;
 
-                UsuariosEntrega=AccesosAreaDesarrollo.Receptores().Select(p=>new Usuarios{id_usuario=p.Id,nombre=p.Nombre}).ToList();
-                cbPersonaEntrega.ItemsSource = UsuariosEntrega;
                 cbPersonaEntrega.DisplayMemberPath = "nombre";
                 cbPersonaEntrega.SelectedValuePath = "id_usuario";
-                cbPersonaEntrega.SelectedIndex = -1;
+                ActualizarPersonasQueEntregan();
             }
 
             FacturasNotas = new List<FacturaNota>();
@@ -604,6 +602,7 @@ namespace ImpresosAlvarez
             }
             else
             {
+                ActualizarPersonasQueEntregan();
                 gEntrega.Visibility = Visibility.Visible;
             }
         }
@@ -633,6 +632,15 @@ namespace ImpresosAlvarez
             gEntrega.Visibility = Visibility.Hidden;
         }
 
+        private void ActualizarPersonasQueEntregan()
+        {
+            var seleccionado = cbPersonaEntrega.SelectedValue;
+            UsuariosEntrega = AccesosAreaDesarrollo.PersonasQueEntregan()
+                .Select(p=>new Usuarios { id_usuario=p.Id, nombre=p.Nombre }).ToList();
+            cbPersonaEntrega.ItemsSource = UsuariosEntrega;
+            cbPersonaEntrega.SelectedValue = seleccionado;
+        }
+
         private void btnEntregar_Click(object sender, RoutedEventArgs e)
         {
             if (!ClasificacionDiseno.PuedeCorregir(CurrentUser) || !AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
@@ -643,7 +651,7 @@ namespace ImpresosAlvarez
                 MessageBox.Show(this,"Selecciona un colaborador autorizado.","Entrega");
                 return;
             }
-            if(!AccesosAreaDesarrollo.Receptores().Any(p=>p.Id==responsable.id_usuario))
+            if(!AccesosAreaDesarrollo.PersonasQueEntregan().Any(p=>p.Id==responsable.id_usuario))
             {
                 MessageBox.Show(this,"El colaborador ya no está autorizado para entregar.","Entrega");
                 return;

@@ -28,19 +28,36 @@ namespace ImpresosAlvarez
         private string actorActual;
         internal int? IdUsuario { get; set; }
         private readonly bool supervision;
+        private readonly bool? asignados;
+        private int? folioRuta;
+        private string rutaLeida;
+        private bool cargandoRuta;
+
+        private bool UsaSolapas => asignados == true && Vista == "Diseño";
+        private bool EsCola => asignados == false && Vista == "Diseño";
+        private string NombreOperacion => asignados.HasValue
+            ? "Impresos Álvarez · " + (asignados.Value ? "Trabajos asignados" : "Selección de trabajos")
+            : "Impresos Álvarez · Diseño y Plotter";
         private bool cerrada, refrescoPendiente;
 
         internal DisenoOrdenesPendientes(string actor) : this(actor, false) { }
 
-        internal DisenoOrdenesPendientes(string actor, bool supervision)
+        internal DisenoOrdenesPendientes(string actor, bool supervision) : this(actor, supervision, null) { }
+
+        internal DisenoOrdenesPendientes(string actor, bool supervision, bool? asignados)
         {
             this.actor = actor;
             this.supervision = supervision;
+            this.asignados = asignados;
             InitializeComponent();
             PerfilActual.Text = supervision ? "Supervisión" : actor;
             ControlesOperativos.Visibility = supervision ? Visibility.Collapsed : Visibility.Visible;
             Title = (supervision ? "Impresos Álvarez · Supervisión de Diseño" : "Impresos Álvarez · Operación de Diseño") + SufijoEntorno;
-            Cabecera.Text = "Impresos Álvarez · Diseño y Plotter" + SufijoEntorno;
+            BarraRuta.Visibility = supervision ? Visibility.Collapsed : Visibility.Visible;
+            if (asignados.HasValue)
+                Title = NombreOperacion + SufijoEntorno;
+            Cabecera.Text = NombreOperacion + SufijoEntorno;
+            if (asignados == true) FiltroEstado.SelectedItem = ListasParaEnviar;
             reloj.Tick += (o, e) => Reloj.Text = DateTime.Now.ToString("dd MMM · HH:mm:ss", FlujoDisenoPruebas.Cultura);
             consulta.Tick += async (o, e) => { if (!operando) await Actualizar(); };
             rotacionTv.Tick += (o, e) =>
@@ -73,6 +90,7 @@ namespace ImpresosAlvarez
         {
             string estado = EstadoVista;
             return datos.Where(o => o.Area == Vista && Coincide(o, Buscar.Text) &&
+                (completa || (!UsaSolapas && !EsCola) || (UsaSolapas ? o.Responsable != "" : o.Responsable == "")) &&
                 (TipoVisible == "" || o.TipoDiseno == TipoVisible) &&
                 (estado == "Todos" || (estado == "Activas" ? o.Departamento == "DISEÑO" && o.Estado != "Terminada" :
                  estado == "Por transferir" ? o.Departamento == "DISEÑO" && o.Responsable != "" &&
@@ -176,6 +194,13 @@ namespace ImpresosAlvarez
             IndicadorVencido.Text = "Vencidas · " + ordenes.Count(o => o.Estado != "Terminada" && o.Entrega < DateTime.Today);
             IndicadorTerminado.Text = "Terminadas · " + ordenes.Count(o => o.Estado == "Terminada");
             if (completa) { MostrarTv(); return; }
+            OperacionColumnas.Visibility = UsaSolapas ? Visibility.Collapsed : Visibility.Visible;
+            OperacionColumnas.HorizontalScrollBarVisibility = EsCola ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            SolapasAsignadas.Visibility = UsaSolapas ? Visibility.Visible : Visibility.Collapsed;
+            Asignar.Visibility = UsaSolapas ? Visibility.Collapsed : Visibility.Visible;
+            Reasignar.Visibility = Desasignar.Visibility = Motivo.Visibility = EsCola ? Visibility.Collapsed : Visibility.Visible;
+            IniciarTrabajo.Visibility = FinalizarTrabajo.Visibility = UsaSolapas ? Visibility.Visible : Visibility.Collapsed;
+            Historial.Visibility = EsCola && seleccion == null ? Visibility.Collapsed : Visibility.Visible;
             var visibles = ordenes
                 .Select(o => new Fila(o))
                 .OrderBy(f => !f.Orden.Operativa)
@@ -192,10 +217,14 @@ namespace ImpresosAlvarez
                 var responsables=personal.Concat(visibles.Select(f=>f.Orden.Responsable))
                     .Where(n=>!string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 var columnas=new List<ListBox>();
+                string solapa = (SolapasAsignadas.SelectedItem as TabItem)?.Tag as string;
                 ColumnasArea.Children.Clear();
-                foreach(var nombre in new[]{""}.Concat(responsables))
+                SolapasAsignadas.Items.Clear();
+                IEnumerable<string> nombres = UsaSolapas ? responsables : EsCola ? new[]{""} : new[]{""}.Concat(responsables);
+                foreach(var nombre in nombres)
                 {
                     var lista=new ListBox{Style=(Style)FindResource("ListaOrdenes")};
+                    if (EsCola) lista.ItemTemplate = (DataTemplate)FindResource("OrdenCompacta");
                     lista.SelectionChanged+=Orden_Seleccionada;
                     if(!supervision)MenuReimpresion.Agregar(lista,f=>((Fila)f).Orden.Numero);
                     var titulo=new TextBlock{Background=System.Windows.Media.Brushes.MidnightBlue,
@@ -203,8 +232,15 @@ namespace ImpresosAlvarez
                     var panel=new DockPanel();
                     DockPanel.SetDock(titulo,Dock.Top);
                     panel.Children.Add(titulo);panel.Children.Add(lista);
-                    ColumnasArea.Children.Add(new Border{Child=panel,Margin=new Thickness(4),Padding=new Thickness(6),
-                        MinWidth=220,Background=System.Windows.Media.Brushes.White,CornerRadius=new CornerRadius(5)});
+                    var columna = new Border { Child=panel, Margin=new Thickness(4), Padding=new Thickness(6),
+                        MinWidth=220, Background=System.Windows.Media.Brushes.White, CornerRadius=new CornerRadius(5) };
+                    if (UsaSolapas)
+                    {
+                        var pestana = new TabItem { Header=nombre, Tag=nombre, Content=columna };
+                        SolapasAsignadas.Items.Add(pestana);
+                        if (nombre == solapa) SolapasAsignadas.SelectedItem = pestana;
+                    }
+                    else ColumnasArea.Children.Add(columna);
                     Llenar(lista,titulo,nombre==""?"Cola general":nombre,visibles.Where(f=>string.Equals(f.Orden.Responsable,nombre,StringComparison.OrdinalIgnoreCase)));
                     columnas.Add(lista);
                 }
@@ -212,7 +248,12 @@ namespace ImpresosAlvarez
                 foreach (var lista in listas)
                 {
                     var fila = ((IEnumerable<Fila>)lista.ItemsSource).FirstOrDefault(f => f.Orden.Id == seleccionado);
-                    if (fila != null) lista.SelectedItem = fila;
+                    if (fila != null)
+                    {
+                        lista.SelectedItem = fila;
+                        if (UsaSolapas) SolapasAsignadas.SelectedItem = SolapasAsignadas.Items.Cast<TabItem>()
+                            .Single(t=>Equals(t.Tag, fila.Orden.Responsable));
+                    }
                 }
                 seleccion = visibles.FirstOrDefault(f => f.Orden.Id == seleccionado)?.Orden;
             }
@@ -237,6 +278,13 @@ namespace ImpresosAlvarez
                 (nombre == "Cola general" ? "" : " · " + filas.Count(f => f.Orden.DiaFin == DateTime.Today) + " terminadas hoy");
         }
 
+        private void Solapa_Cambio(object sender, SelectionChangedEventArgs e)
+        {
+            if (dibujando || !ReferenceEquals(sender, e.Source) || !(SolapasAsignadas.SelectedItem is TabItem solapa)) return;
+            if (seleccion != null && !Equals(solapa.Tag, seleccion.Responsable))
+                foreach (var lista in listas) lista.UnselectAll();
+        }
+
         private void Orden_Seleccionada(object sender, SelectionChangedEventArgs e)
         {
             if (dibujando) return;
@@ -254,6 +302,8 @@ namespace ImpresosAlvarez
 
         private async void Detalles()
         {
+            if (EsCola) Historial.Visibility = seleccion == null ? Visibility.Collapsed : Visibility.Visible;
+            MostrarRuta();
             Botones();
             var orden = seleccion;
             int peticion = ++versionHistorial;
@@ -282,6 +332,56 @@ namespace ImpresosAlvarez
             }
         }
 
+        private bool PuedeEditarRuta => !supervision && !completa && !operando &&
+            seleccion?.Departamento == "DISEÑO" && GestionaAsignaciones;
+
+        private void MostrarRuta()
+        {
+            if (supervision) return;
+            string vigente = seleccion?.Ruta ?? "";
+            if (folioRuta != seleccion?.Id || Ruta.Text == rutaLeida)
+            {
+                cargandoRuta = true;
+                try { Ruta.Text = vigente; }
+                finally { cargandoRuta = false; }
+                folioRuta = seleccion?.Id;
+                rutaLeida = vigente;
+            }
+            Ruta.ToolTip = vigente.Length == 0 ? "Sin ruta" : vigente;
+        }
+
+        private void Ruta_Cambio(object sender, TextChangedEventArgs e)
+        {
+            if (IsLoaded && !cargandoRuta) Botones();
+        }
+
+        private async void GuardarRuta_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PuedeEditarRuta) return;
+            var orden = seleccion;
+            var usuario = MainWindow.MenuDelModulo(this)?.CurrentUser;
+            string texto = Ruta.Text;
+            string anterior = rutaLeida;
+            operando = true;
+            Botones();
+            try
+            {
+                await Task.Run(() => FlujoDisenoPruebas.GuardarRuta(orden.Id, usuario, anterior, texto));
+                if (seleccion?.Id == orden.Id) rutaLeida = Ruta.Text;
+                Aviso.Text = "#" + orden.Numero + " · Ruta guardada.";
+                FlujoDisenoPruebas.NotificarCambio();
+            }
+            catch (Exception ex) { Aviso.Text = ex.GetBaseException().Message; }
+            finally { operando = false; Botones(); }
+        }
+
+        private void CopiarRuta_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(Ruta.Text)) return;
+            try { Clipboard.SetText(Ruta.Text); }
+            catch (System.Runtime.InteropServices.ExternalException) { Aviso.Text = "No se pudo copiar. Inténtalo de nuevo."; }
+        }
+
         private bool Encargado => MainWindow.MenuDelModulo(this)?.CurrentUser?.tipo=="ADMIN";
         private bool GestionaAsignaciones => Encargado ||
             (MainWindow.MenuDelModulo(this)?.CurrentUser?.tipo=="DISEÑO" && actorActual!=null);
@@ -298,6 +398,13 @@ namespace ImpresosAlvarez
             bool activa = !supervision && !completa && !operando && seleccion?.Operativa == true && seleccion.Departamento == "DISEÑO";
             string estado = seleccion?.Estado;
             Asignado.IsEnabled = !supervision && GestionaAsignaciones;
+            bool propio = activa && !Encargado && GestionaAsignaciones &&
+                (seleccion.ResponsableId.HasValue ? seleccion.ResponsableId == IdUsuario : seleccion.Responsable == Actor);
+            IniciarTrabajo.IsEnabled = propio && estado == "Asignada";
+            FinalizarTrabajo.IsEnabled = propio && estado == "En proceso" && !seleccion.EsperaAutorizacion;
+            Ruta.IsReadOnly = !PuedeEditarRuta;
+            GuardarRuta.IsEnabled = PuedeEditarRuta && Ruta.Text != rutaLeida;
+            CopiarRuta.IsEnabled = seleccion != null && !string.IsNullOrWhiteSpace(Ruta.Text);
             bool incorporar = !supervision && !completa && !operando && seleccion != null && PendienteDeIncorporar(seleccion);
             Asignar.IsEnabled = ((activa && estado == "Pendiente") || incorporar) && GestionaAsignaciones && Asignado.SelectedItem != null;
             bool cambiar = activa && GestionaAsignaciones && (estado == "Asignada" || estado == "En proceso");
@@ -394,8 +501,9 @@ namespace ImpresosAlvarez
             WindowState = WindowState.Maximized;
             Herramientas.Visibility = Acciones.Visibility = OperacionColumnas.Visibility = completa ? Visibility.Collapsed : Visibility.Visible;
             ColumnasTv.Visibility = PieTv.Visibility = completa ? Visibility.Visible : Visibility.Collapsed;
+            if (completa) SolapasAsignadas.Visibility = Visibility.Collapsed;
             Cabecera.Text = (completa ? "Impresos Álvarez · " + (Vista == "Plotter" ? "Plotter" : "Diseño gráfico")
-                : "Impresos Álvarez · Diseño y Plotter") + SufijoEntorno;
+                : NombreOperacion) + SufijoEntorno;
             Cabecera.FontSize = completa ? 24 : 19;
             foreach (var indicador in new[] { IndicadorPendiente, IndicadorAsignado, IndicadorProceso, IndicadorVencido, IndicadorTerminado })
                 indicador.FontSize = completa ? 24 : 16;
