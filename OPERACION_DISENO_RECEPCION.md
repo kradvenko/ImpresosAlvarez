@@ -37,6 +37,17 @@ Volver a la compilación anterior y a su acceso directo para revertir la aplicac
 - El respaldo de la base habitual de desarrollo se guardó en C:, se verificó con checksum, se restauró en una copia aislada y se comprobó la integridad con DBCC CHECKDB. El script 170 pasó una segunda ejecución en ensayo y se verificó también en la base habitual de desarrollo. Su aplicación en producción queda pendiente de autorización.
 - Las capturas comparativas y PDF ficticios están en `artifacts/evidencia` de la copia de trabajo del ADATA. Las credenciales y los datos de prueba permanecen fuera del paquete para integración.
 
+## Validación previa a la entrega · 14 de diciembre de 2026
+
+Se repitió la prueba con un diseñador y una orden ficticios en LocalDB. Tras desactivar al colaborador, el selector de nuevas asignaciones dejó de ofrecerlo. Su orden activa siguió visible y se reasignó desde Trabajos asignados. El historial conservó la participación anterior. Al reactivar el mismo registro, el colaborador volvió a estar disponible en el selector.
+
+### Pruebas pendientes
+
+- Impresión física. Imprimir los PDF NORMAL y LONA/VINIL con ambas prioridades en la impresora habitual y comprobar legibilidad, alineación y una hoja carta por documento.
+- Simultaneidad entre dos computadoras. En un entorno de pruebas compartido, abrir Selección de trabajos y Trabajos asignados en estaciones distintas. Asignar, reasignar y desasignar un folio ficticio. Verificar que cada estación refleje el cambio y que dos intentos simultáneos no dupliquen la asignación.
+
+El único SQL de esta entrega es [170_Reparto.sql en Drive](https://drive.google.com/file/d/116ZBCakMtwDi3PgRK5YDP9Iaqb7fGB-c/view?usp=drivesdk). Se aplicó y verificó en desarrollo. Su aplicación en producción requiere autorización separada.
+
 ## Regla permanente
 
 Antes de cambiar un módulo, registrar sus funciones, permisos, referencias visuales y flujos actuales. Tras el cambio, comparar visualmente y probar desde los perfiles pertinentes tanto las funciones previas como las nuevas. En particular, cualquier separación de Diseño reutiliza el envío original de Seguimiento con sus destinos, botones, validaciones, condiciones y comportamiento. Registrar evidencia y distinguir cada recorrido ejecutado de los pendientes antes de aprobar o publicar.
