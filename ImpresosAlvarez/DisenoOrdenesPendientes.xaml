@@ -39,6 +39,28 @@
                 </StackPanel>
             </Border>
         </DataTemplate>
+        <DataTemplate x:Key="OrdenCompacta">
+            <Border Background="#F1F5FA" CornerRadius="4" Padding="7,3" Margin="0,0,0,3">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="125"/><ColumnDefinition Width="2.4*"/><ColumnDefinition Width="1.2*"/>
+                        <ColumnDefinition Width="112"/><ColumnDefinition Width="1.6*"/><ColumnDefinition Width="103"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Encabezado}" FontWeight="SemiBold" Foreground="#143259" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Trabajo}" Foreground="#172136" TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Descripcion}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Cliente}" Foreground="#43516B" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Grid.Column="3" Text="{Binding Clasificacion}" Background="{Binding ColorClasificacion}" Foreground="#142434"
+                               FontWeight="SemiBold" Padding="4,1" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="4" Text="{Binding Detalle}" ToolTip="{Binding Detalle}" Foreground="#43516B" FontSize="12"
+                               TextTrimming="CharacterEllipsis" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <Border Grid.Column="5" Background="{Binding Color}" CornerRadius="3" Padding="5,2">
+                        <TextBlock Text="{Binding Semaforo}" Foreground="White" FontSize="11" TextAlignment="Center"/>
+                    </Border>
+                </Grid>
+            </Border>
+        </DataTemplate>
         <Style TargetType="ListBox" x:Key="ListaOrdenes">
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="ItemTemplate" Value="{StaticResource Orden}"/>
@@ -119,7 +141,31 @@
         <DockPanel x:Name="Acciones" DockPanel.Dock="Bottom" Margin="12,4,12,10">
             <TextBlock x:Name="Aviso" DockPanel.Dock="Bottom" Foreground="#253D5D" Margin="0,5,0,0" TextWrapping="Wrap"/>
             <ListBox x:Name="Historial" DockPanel.Dock="Bottom" Height="68" Margin="0,4,0,0" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
-            <TextBlock x:Name="DetalleSeleccion" DockPanel.Dock="Bottom" Foreground="#172136" TextTrimming="CharacterEllipsis" Margin="0,4"/>
+            <TextBlock x:Name="DetalleSeleccion" DockPanel.Dock="Bottom" Foreground="#172136" TextTrimming="CharacterEllipsis" Margin="0,4" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+            <DockPanel x:Name="BarraRuta" DockPanel.Dock="Bottom" Margin="4,4">
+                <TextBlock Text="Ruta" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                <Button x:Name="CopiarRuta" DockPanel.Dock="Right" Content="Copiar" Click="CopiarRuta_Click"/>
+                <Button x:Name="GuardarRuta" DockPanel.Dock="Right" Content="Guardar ruta" Click="GuardarRuta_Click"/>
+                <Grid Margin="0,0,8,0">
+                    <TextBox x:Name="Ruta" AutomationProperties.Name="Ruta de archivos" TextChanged="Ruta_Cambio" Padding="5,2"/>
+                    <TextBlock Text="Sin ruta" IsHitTestVisible="False" VerticalAlignment="Center" Margin="7,0,0,0" Foreground="#52637B">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Text, ElementName=Ruta}" Value=""/>
+                                            <Condition Binding="{Binding IsKeyboardFocused, ElementName=Ruta}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
+            </DockPanel>
             <WrapPanel x:Name="ControlesOperativos">
                 <TextBlock Text="Asignar a" Margin="4,0,4,0" VerticalAlignment="Center"/>
                 <ComboBox x:Name="Asignado" Width="100" Margin="0,0,6,0" SelectionChanged="Perfil_Cambio"/>
@@ -128,6 +174,8 @@
                 <Button x:Name="Desasignar" Content="Desasignar" Tag="Desasignar" Click="Accion_Click"/>
                 <TextBox x:Name="Motivo" Width="165" Margin="0,0,8,0" MaxLength="200" Padding="5,3"
                          ToolTip="Motivo obligatorio para reasignar o desasignar"/>
+                <Button x:Name="IniciarTrabajo" Content="Iniciar" Tag="Iniciar" Click="Accion_Click" Visibility="Collapsed"/>
+                <Button x:Name="FinalizarTrabajo" Content="Finalizar" Tag="Terminar" Click="Accion_Click" Visibility="Collapsed"/>
                 <Button x:Name="MaterialesFolio" Content="Materiales del folio" Click="Materiales_Click"/>
                 <Button x:Name="EnviarSiguiente" Content="Enviar al siguiente proceso" Click="EnviarSiguiente_Click"
                         ToolTipService.ShowOnDisabled="True"/>
@@ -138,6 +186,7 @@
             <ScrollViewer x:Name="OperacionColumnas" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <UniformGrid x:Name="ColumnasArea" Rows="1"/>
             </ScrollViewer>
+            <TabControl x:Name="SolapasAsignadas" Visibility="Collapsed" Margin="12,4" SelectionChanged="Solapa_Cambio"/>
             <UniformGrid x:Name="ColumnasTv" Columns="4" Visibility="Collapsed" ClipToBounds="True" SizeChanged="ColumnasTv_SizeChanged">
                 <Border Background="White" CornerRadius="7" Margin="6" Padding="8">
                     <DockPanel>

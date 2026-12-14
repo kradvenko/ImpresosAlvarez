@@ -15,7 +15,9 @@ namespace ImpresosAlvarez
         internal static readonly string[] Areas = { "RECEPCION", "DISENO", "IMPRESION", "TERMINADO", "INVENTARIO", "CONTABILIDAD", "MELE", "ADMIN" };
         private static readonly string[] Etiquetas = { "Recepción", "Diseño y Plotter", "Impresión y Mili", "Terminado", "Inventario", "Contabilidad", "Jefatura de Producción", "Administración" };
 
-        internal static string Etiqueta(string area) => Etiquetas[Array.IndexOf(Areas,area)];
+        internal const string Reparto = "REPARTO";
+        internal static IEnumerable<string> AreasPersonal => Areas.Concat(new[] { Reparto });
+        internal static string Etiqueta(string area) => area == Reparto ? "Reparto" : Etiquetas[Array.IndexOf(Areas,area)];
         internal static string OrigenAlias(bool produccion = false) =>
             "(SELECT id_usuario,nombre COLLATE DATABASE_DEFAULT AS alias FROM dbo.ColaboradorOperativo)";
 
@@ -66,16 +68,17 @@ namespace ImpresosAlvarez
             public string Nombre {get;set;}
         }
 
-        internal static List<Persona> Personal(string area)
+        internal static List<Persona> Personal(string area, string segundaArea = null)
         {
             using(var db=new ImpresosBDEntities())
                 return db.Database.SqlQuery<Persona>(@"
-SELECT p.id_usuario AS Id,p.nombre AS Nombre FROM dbo.ColaboradorOperativo p JOIN dbo.Usuarios u ON u.id_usuario=p.id_usuario
-JOIN dbo.ColaboradorDepartamento d ON d.id_usuario=p.id_usuario WHERE d.area=@p0 AND u.estado=N'ACTIVO'
-ORDER BY p.nombre;",area).ToList();
+SELECT DISTINCT p.id_usuario AS Id,p.nombre AS Nombre FROM dbo.ColaboradorOperativo p JOIN dbo.Usuarios u ON u.id_usuario=p.id_usuario
+JOIN dbo.ColaboradorDepartamento d ON d.id_usuario=p.id_usuario WHERE (d.area=@p0 OR d.area=@p1) AND u.estado=N'ACTIVO'
+ORDER BY p.nombre;",area,segundaArea ?? area).ToList();
         }
 
         internal static List<Persona> Receptores() => Personal("RECEPCION");
+        internal static List<Persona> PersonasQueEntregan() => Personal("RECEPCION", Reparto);
 
         internal static Usuarios CrearSesion(string area,Persona persona,Guid revision) =>
             new Usuarios {id_usuario=persona.Id,nombre=persona.Nombre,tipo=Tipo(area),estado="ACTIVO",
