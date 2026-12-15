@@ -830,6 +830,10 @@
             <Button x:Name="btnDisenoPendientes" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Selección de trabajos" Click="btnDisenoPendientes_Click"></Button>
             <Button Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch"
                     Content="Trabajos asignados" Click="btnDisenoAsignados_Click"/>
+            <Button x:Name="btnPlotterPendientes" Grid.Row="0" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}"
+                    HorizontalContentAlignment="Stretch" Content="Selección de Plotter" Click="btnPlotterPendientes_Click"/>
+            <Button x:Name="btnPlotterAsignados" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}"
+                    HorizontalContentAlignment="Stretch" Content="Plotter asignados" Click="btnPlotterAsignados_Click"/>
         </Grid>
 
         <Grid x:Name="gInventario" Grid.Row="1" Grid.Column="1" Grid.RowSpan="2" Margin="5" Visibility="Hidden">
