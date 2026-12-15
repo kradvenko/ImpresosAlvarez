@@ -45,19 +45,13 @@ namespace ImpresosAlvarez
 
         internal DisenoOrdenesPendientes(string actor, bool supervision) : this(actor, supervision, null) { }
 
-        internal DisenoOrdenesPendientes(string actor, bool supervision, bool? asignados) : this(actor, supervision, asignados, false) { }
-
-        internal DisenoOrdenesPendientes(string actor, bool supervision, bool? asignados, bool plotter)
+        internal DisenoOrdenesPendientes(string actor, bool supervision, bool? asignados)
         {
             this.actor = actor;
             this.supervision = supervision;
             this.asignados = asignados;
             InitializeComponent();
-            if (plotter)
-            {
-                Area.Items.RemoveAt(0);
-                Area.SelectedIndex = 0;
-            }
+
             PerfilActual.Text = supervision ? "Supervisión" : actor;
             ControlesOperativos.Visibility = supervision ? Visibility.Collapsed : Visibility.Visible;
             Title = (supervision ? "Impresos Álvarez · Supervisión de Diseño" : "Impresos Álvarez · Operación de Diseño") + SufijoEntorno;

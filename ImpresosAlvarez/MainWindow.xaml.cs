@@ -32,7 +32,6 @@ namespace ImpresosAlvarez
         private TablerosAreas tablerosAreas;
         private DisenoOrdenesPendientes disenoPruebas;
         private DisenoOrdenesPendientes disenoAsignados;
-        private readonly Dictionary<bool, DisenoOrdenesPendientes> ventanasPlotter = new Dictionary<bool, DisenoOrdenesPendientes>();
         private readonly DispatcherTimer vigencia=new DispatcherTimer{Interval=TimeSpan.FromSeconds(30)};
         private bool comprobandoSesion;
 
@@ -510,24 +509,6 @@ namespace ImpresosAlvarez
                 if (asignados) disenoAsignados = null;
                 else disenoPruebas = null;
             };
-            MostrarModulo(ventana);
-        }
-
-        private void btnPlotterPendientes_Click(object sender, RoutedEventArgs e) => AbrirOperacionPlotter(false);
-        private void btnPlotterAsignados_Click(object sender, RoutedEventArgs e) => AbrirOperacionPlotter(true);
-
-        private void AbrirOperacionPlotter(bool asignados)
-        {
-            string actor = Login.ActorDeDiseno(CurrentUser);
-            if (actor == null) return;
-            if (ventanasPlotter.TryGetValue(asignados, out var existente))
-            {
-                ActivarModulo(existente);
-                return;
-            }
-            var ventana = new DisenoOrdenesPendientes(actor, false, asignados, true) { Owner = this, IdUsuario = CurrentUser.id_usuario };
-            ventanasPlotter.Add(asignados, ventana);
-            ventana.Closed += (origen, evento) => ventanasPlotter.Remove(asignados);
             MostrarModulo(ventana);
         }
 

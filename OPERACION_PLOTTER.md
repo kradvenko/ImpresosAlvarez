@@ -1,23 +1,30 @@
-# Operación de Plotter
+# Integración de Diseño gráfico y Plotter
 
-## Alcance
+## Uso
 
-La rama `mejoras/operacion-plotter` parte de `e5f545c`, revisión de Carlos en `origin/main`. Desde el menú de Diseño se abren dos ventanas de Plotter que pueden permanecer abiertas simultáneamente. Selección muestra la cola en filas compactas y Trabajos asignados reúne los folios en solapas por responsable. Las personas elegibles se toman del catálogo activo. Una orden ya asignada conserva a su responsable aunque este se desactive.
+En el menú de Diseño quedan dos accesos operativos, **Selección de trabajos** y **Trabajos asignados**. Cada ventana tiene su propio selector **Vista** para cambiar entre Diseño gráfico y Plotter sin cerrarla. Ambas pueden permanecer abiertas, incluso mostrando procesos distintos.
 
-Ambas ventanas reutilizan los filtros, semáforos, búsqueda, detalle, historial, reimpresión y edición de Ruta. La consulta original determina si el folio pertenece a Plotter o a Diseño gráfico. El filtro de estado permite recuperar históricos y trabajos terminados. El envío existente conserva los permisos y sus dos destinos, Terminado y Por entregar.
+Selección conserva la cola compacta y Trabajos asignados las solapas por responsable. Los filtros, búsqueda, rutas, fechas, prioridades y operaciones utilizan los componentes existentes. El catálogo activo determina a quién se puede asignar, y el historial conserva a los responsables anteriores. La consulta vigente determina a qué proceso pertenece cada folio.
+
+**Enviar al siguiente proceso** conserva sus permisos, validaciones y comportamiento. Plotter mantiene Terminado y Por entregar. Diseño gráfico mantiene los destinos de la versión de referencia. El envío directo desde una orden asignada sigue disponible.
 
 ## Integración y reversión
 
-1. Revisar las diferencias de la rama, incorporar el commit aprobado y publicar el cliente mediante el procedimiento habitual. Esta actualización se integra por encima de la entrega previa de Diseño y Recepción.
-2. Validar el menú y las dos ventanas de Plotter con un folio de ensayo. No hay scripts SQL para esta entrega.
-3. Para revertir, restablecer la compilación anterior del cliente. Al revertir la rama, conservar las órdenes, tiempos, responsables y rutas guardados por la operación habitual.
+- Rama `mejoras/operacion-plotter`, sobre la revisión de Carlos `e5f545c`. El parche consolidado de esta entrega incluye la mejora de Plotter y su integración definitiva. Sustituye el paquete preliminar `b10dd25`.
+- Integrar el commit definitivo indicado en `ARCHIVOS.txt`. Verificar ambos accesos con un folio ficticio en la copia de pruebas. Esta actualización no requiere scripts SQL.
+- Para revertir en ADATA, abrir **Abrir Impresos Alvarez - ANTES OPERACION PLOTTER.lnk**, que conserva la compilación estable anterior a esta mejora. En caso de reversión de una publicación, restablecer el cliente anterior y conservar los datos operativos.
 
-## Pruebas y limitaciones
+## Evidencia y pruebas
 
-- Release compila en ADATA. Se comparó la lista exacta de folios del modelo anterior con la unión de las dos ventanas nuevas en 40 combinaciones de estado y clasificación de Plotter. Los seis folios preexistentes de la muestra coinciden en el filtro Todos, sin duplicados. Las 16 combinaciones de las ventanas de Diseño gráfico también coinciden.
-- En la copia aislada se crearon dos órdenes LONA/VINIL. Se comprobó el envío por la operación existente de Recepción y por la acción de traslado de Seguimiento, junto con la aparición en la cola y el tablero.
-- En los controles de las ventanas reales se comprobó búsqueda y filtro por clasificación, selección, asignación, desasignación, reasignación entre Jorge, Giovanni y Mireya, inicio, finalización y actualización de ambas ventanas. Se guardó, copió y editó una ruta, se recuperó al repetir la orden y se comprobó en el PDF regenerado.
-- Desde los controles originales se confirmaron Terminado y Por entregar. El primer recorrido conservó el folio y la ruta; el segundo confirmó que un trabajo asignado puede enviarse directamente. La comprobación del código constató que la condición y el controlador del botón de envío son idénticos a los de referencia.
-- Las capturas del modelo anterior y ambas ventanas nuevas están en la evidencia de ADATA. Los nombres adicionales identificados como ficticios en las capturas pertenecen al catálogo aislado de ensayo.
-- La regresión funcional de Diseño gráfico incluyó asignación, inicio, finalización y envío. Se confirmó el recorrido de Impresión a Mili, Terminado y Por entregar a nivel de servicios, su historial y una entrega desde Recepción. La compilación preparada para el acceso habitual de ADATA abrió el inicio de sesión aislado.
-- Queda pendiente la simultaneidad desde dos computadoras y la impresión física.
+Las capturas corresponden a las ventanas reales del entorno aislado. La evidencia contiene el menú y las dos ventanas en cada vista. Cualquier nombre marcado como ficticio procede del catálogo de ensayo.
+
+- Se verificaron los dos accesos operativos del menú. Ambas ventanas permanecieron abiertas y cada selector cambió de proceso seis veces sin cambiar el otro ni abrir una ventana adicional.
+- Se compararon los identificadores exactos de los folios del modelo anterior con la corrección en 40 combinaciones de Plotter y 16 de Diseño gráfico. Los diez folios de Plotter preexistentes de la muestra coincidieron en el filtro Todos. No hubo folios duplicados entre la cola y las solapas.
+- Con sesión de Diseño y órdenes ficticias de Plotter se comprobó el alta y traslado, la búsqueda por folio y el filtro por tipo, la asignación y reasignación entre Jorge, Giovanni y Mireya, la desasignación, el inicio y la finalización. Se consultó, agregó, editó y copió Ruta, se recuperó al repetir una orden y se comprobó en el PDF regenerado. El tablero reflejó la orden nueva.
+- Se confirmó Terminado y Por entregar mediante el botón original. Se probó un envío después de finalizar y otro directamente desde una orden asignada. La comparación de código verificó que la condición y el controlador de envío son idénticos a los de referencia.
+- La regresión de Diseño gráfico comprobó asignación, inicio, cierre y destinos vigentes. El recorrido de servicios por Impresión, Mili y Terminado mantuvo el historial hasta Recepción, donde se comprobó la entrega con Reparto.
+- Se verificó el arranque de la compilación final con la base habitual de pruebas de ADATA.
+- Se confirmó que Giovanni, Jorge y Mireya son los tres diseñadores activos del catálogo habitual de pruebas de ADATA.
+- La regresión de interfaz confirmó el refresco del tablero, la entrada y salida de Vista TV y la reasignación sin pérdida del historial tras la baja de un diseñador ficticio.
+
+Quedan pendientes la prueba física de impresión y la simultaneidad desde dos computadoras.
