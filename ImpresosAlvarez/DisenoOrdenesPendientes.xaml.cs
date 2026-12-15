@@ -33,10 +33,11 @@ namespace ImpresosAlvarez
         private string rutaLeida;
         private bool cargandoRuta;
 
-        private bool UsaSolapas => asignados == true && Vista == "Diseño";
-        private bool EsCola => asignados == false && Vista == "Diseño";
+        private bool UsaSolapas => asignados == true;
+        private bool EsCola => asignados == false;
         private string NombreOperacion => asignados.HasValue
-            ? "Impresos Álvarez · " + (asignados.Value ? "Trabajos asignados" : "Selección de trabajos")
+            ? "Impresos Álvarez · " + (asignados.Value ? "Trabajos asignados" : "Selección de trabajos") +
+                (Vista == "Plotter" ? " · Plotter" : "")
             : "Impresos Álvarez · Diseño y Plotter";
         private bool cerrada, refrescoPendiente;
 
@@ -50,6 +51,7 @@ namespace ImpresosAlvarez
             this.supervision = supervision;
             this.asignados = asignados;
             InitializeComponent();
+
             PerfilActual.Text = supervision ? "Supervisión" : actor;
             ControlesOperativos.Visibility = supervision ? Visibility.Collapsed : Visibility.Visible;
             Title = (supervision ? "Impresos Álvarez · Supervisión de Diseño" : "Impresos Álvarez · Operación de Diseño") + SufijoEntorno;
@@ -170,6 +172,8 @@ namespace ImpresosAlvarez
             if (!IsLoaded) return;
             if (ReferenceEquals(sender, FiltroTipoDiseno) && TipoVisible == ClasificacionDiseno.SinClasificar && EstadoVista == "Activas")
                 FiltroEstado.SelectedItem = TodosEstados;
+            if (ReferenceEquals(sender, Area) && asignados.HasValue)
+                Title = Cabecera.Text = NombreOperacion + SufijoEntorno;
             paginaTv = 0;
             Mostrar();
         }
