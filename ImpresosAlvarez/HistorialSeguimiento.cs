@@ -29,6 +29,8 @@ namespace ImpresosAlvarez
                 .Where(v => !string.IsNullOrWhiteSpace(v)));
         }
 
+        internal DateTime? FechaEntrega { get; private set; }
+
         internal static HistorialSeguimiento Leer(int id)
         {
             var historial = new HistorialSeguimiento();
@@ -45,6 +47,7 @@ namespace ImpresosAlvarez
                     .Select(x=>new {x.inicio_por_entregar,x.fecha_entregado,x.estado}).SingleOrDefault();
                 if (o == null) return;
                 Etapa=o.estado;
+                FechaEntrega = FlujoDisenoPruebas.LeerFecha(FlujoDisenoPruebas.EntregaGuardada(db,id));
                 foreach (var d in db.Disenos.AsNoTracking().Where(x=>x.id_orden==id).OrderByDescending(x=>x.id_diseno)
                     .Select(x=>new {x.Usuarios.nombre,x.fecha_inicio,x.hora_inicio,x.fecha_fin,x.hora_fin}).ToList())
                     Agregar(Diseno, Original(d.nombre,d.fecha_inicio,d.hora_inicio,d.fecha_fin,d.hora_fin));

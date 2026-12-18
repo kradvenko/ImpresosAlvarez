@@ -104,6 +104,7 @@ namespace ImpresosAlvarez
             try
             {
                 var h=HistorialSeguimiento.Leer(OrdenElegida.id_orden);
+                EntregaNormal.Text = EntregaLona.Text = h.FechaEntrega?.ToString("dd/MM/yyyy") ?? "Sin fecha";
                 var listas=new[]{h.Diseno,h.Impresion,h.Mili,h.Terminado,h.PorEntregar,h.Entrega};
                 for(int i=0;i<tablas.Length;i++)
                 {
@@ -305,9 +306,7 @@ namespace ImpresosAlvarez
             SeguimientoMedidaOtro.Text = detalle.MedidaOtro ?? "";
             SeguimientoObsOtro.Text = detalle.ObservacionesOtro ?? "";
             SeguimientoOtrosVinil.Text = detalle.OtrosVinil ?? "";
-            EntregaLona.Text = db.Bitacora.AsNoTracking()
-                .Where(b => b.id_orden == orden.id_orden && b.fecha_entrega != null && b.fecha_entrega.Trim() != "")
-                .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault() ?? "";
+            EntregaLona.Text = FlujoDisenoPruebas.LeerFecha(FlujoDisenoPruebas.EntregaGuardada(db,orden.id_orden))?.ToString("dd/MM/yyyy") ?? "Sin fecha";
             ImportesLona.Visibility = CurrentUser?.tipo == "ADMIN" || CurrentUser?.tipo == "RECEPCION"
                 ? Visibility.Visible : Visibility.Collapsed;
             FichaLona.ScrollToTop();

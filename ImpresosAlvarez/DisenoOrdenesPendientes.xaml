@@ -146,6 +146,12 @@
                 <TextBlock Text="Ruta" VerticalAlignment="Center" Margin="0,0,7,0"/>
                 <Button x:Name="CopiarRuta" DockPanel.Dock="Right" Content="Copiar" Click="CopiarRuta_Click"/>
                 <Button x:Name="GuardarRuta" DockPanel.Dock="Right" Content="Guardar ruta" Click="GuardarRuta_Click"/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,2,0">
+                    <TextBlock Text="Entrega" Margin="6,0" VerticalAlignment="Center"/>
+                    <DatePicker x:Name="FechaEntregaEdicion" Width="124" SelectedDateChanged="FechaEntrega_Cambio"
+                                ToolTip="Fecha de entrega comprometida"/>
+                    <Button x:Name="GuardarEntrega" Content="Guardar fecha" Click="GuardarEntrega_Click" Margin="6,0"/>
+                </StackPanel>
                 <Grid Margin="0,0,8,0">
                     <TextBox x:Name="Ruta" AutomationProperties.Name="Ruta de archivos" TextChanged="Ruta_Cambio" Padding="5,2"/>
                     <TextBlock Text="Sin ruta" IsHitTestVisible="False" VerticalAlignment="Center" Margin="7,0,0,0" Foreground="#52637B">

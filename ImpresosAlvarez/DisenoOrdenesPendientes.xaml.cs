@@ -32,6 +32,9 @@ namespace ImpresosAlvarez
         private int? folioRuta;
         private string rutaLeida;
         private bool cargandoRuta;
+        private int? folioEntrega;
+        private DateTime? fechaLeida;
+        private bool cargandoEntrega;
 
         private bool UsaSolapas => asignados == true;
         private bool EsCola => asignados == false;
@@ -308,6 +311,7 @@ namespace ImpresosAlvarez
         {
             if (EsCola) Historial.Visibility = seleccion == null ? Visibility.Collapsed : Visibility.Visible;
             MostrarRuta();
+            MostrarEntrega();
             Botones();
             var orden = seleccion;
             int peticion = ++versionHistorial;
@@ -334,6 +338,47 @@ namespace ImpresosAlvarez
             {
                 if (peticion == versionHistorial) Aviso.Text = "No se pudo consultar el historial de la orden.";
             }
+        }
+
+        private void MostrarEntrega()
+        {
+            if (supervision) return;
+            if (folioEntrega != seleccion?.Id || FechaEntregaEdicion.SelectedDate == fechaLeida)
+            {
+                cargandoEntrega = true;
+                try { FechaEntregaEdicion.SelectedDate = seleccion?.Entrega; }
+                finally { cargandoEntrega = false; }
+                folioEntrega = seleccion?.Id;
+                fechaLeida = seleccion?.Entrega;
+            }
+        }
+
+        private void FechaEntrega_Cambio(object sender, SelectionChangedEventArgs e)
+        {
+            if (IsLoaded && !cargandoEntrega) Botones();
+        }
+
+        private async void GuardarEntrega_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PuedeEditarRuta || !FechaEntregaEdicion.SelectedDate.HasValue) return;
+            var orden = seleccion;
+            var usuario = MainWindow.MenuDelModulo(this)?.CurrentUser;
+            var fecha = FechaEntregaEdicion.SelectedDate.Value.Date;
+            var anterior = fechaLeida;
+            operando = true;
+            Botones();
+            try
+            {
+                await Task.Run(() => FlujoDisenoPruebas.GuardarFechaDiseno(orden.Id, usuario, anterior, fecha));
+                var actual = datos.FirstOrDefault(o=>o.Id==orden.Id);
+                if (actual != null) actual.Entrega = fecha;
+                if (seleccion?.Id == orden.Id) { fechaLeida = fecha; seleccion.Entrega = fecha; }
+                Mostrar();
+                Aviso.Text = "#" + orden.Numero + " · Fecha de entrega guardada.";
+                FlujoDisenoPruebas.NotificarCambio();
+            }
+            catch (Exception ex) { Aviso.Text = ex.GetBaseException().Message; }
+            finally { operando = false; Botones(); }
         }
 
         private bool PuedeEditarRuta => !supervision && !completa && !operando &&
@@ -406,6 +451,9 @@ namespace ImpresosAlvarez
                 (seleccion.ResponsableId.HasValue ? seleccion.ResponsableId == IdUsuario : seleccion.Responsable == Actor);
             IniciarTrabajo.IsEnabled = propio && estado == "Asignada";
             FinalizarTrabajo.IsEnabled = propio && estado == "En proceso" && !seleccion.EsperaAutorizacion;
+            FechaEntregaEdicion.IsEnabled = PuedeEditarRuta;
+            GuardarEntrega.IsEnabled = PuedeEditarRuta && FechaEntregaEdicion.SelectedDate.HasValue &&
+                FechaEntregaEdicion.SelectedDate != fechaLeida;
             Ruta.IsReadOnly = !PuedeEditarRuta;
             GuardarRuta.IsEnabled = PuedeEditarRuta && Ruta.Text != rutaLeida;
             CopiarRuta.IsEnabled = seleccion != null && !string.IsNullOrWhiteSpace(Ruta.Text);

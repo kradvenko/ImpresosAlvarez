@@ -144,9 +144,9 @@ namespace ImpresosAlvarez
                 !AccesosAreaDesarrollo.Vigente(UsuarioRecepcion)))return null;
             if (ordenEnEdicion.HasValue) return GuardarEdicion(ordenEnEdicion.Value, confirmar);
             if (ClienteElegido == null ||
-                !dtpFecha.SelectedDate.HasValue || !dtpEntregaPrueba.SelectedDate.HasValue)
+                !dtpFecha.SelectedDate.HasValue)
             {
-                MessageBox.Show("Selecciona un cliente registrado e indica las fechas de solicitud y entrega.");
+                MessageBox.Show("Selecciona un cliente registrado e indica la fecha de solicitud.");
                 return null;
             }
 
@@ -489,7 +489,7 @@ namespace ImpresosAlvarez
 
                         dbContext.SaveChanges();
                         ClasificacionDiseno.GuardarAlta(dbContext, nuevaOrden.id_orden, tipoDiseno);
-                        FlujoDisenoPruebas.RegistrarAlta(dbContext, nuevaOrden, dtpEntregaPrueba.SelectedDate.Value, UsuarioRecepcion?.id_usuario, recibe, ClienteElegido.nombre, TipoOrden == "LONA/VINIL" ? tbCorreoLona.Text.Trim() : null, receptor.Id);
+                        FlujoDisenoPruebas.RegistrarAlta(dbContext, nuevaOrden, dtpEntregaPrueba.SelectedDate, UsuarioRecepcion?.id_usuario, recibe, ClienteElegido.nombre, TipoOrden == "LONA/VINIL" ? tbCorreoLona.Text.Trim() : null, receptor.Id);
                         if (TipoOrden == "LONA/VINIL") CapturarMateriales().Guardar(dbContext, nuevaOrden.id_orden);
                         ProteccionFolios.RegistrarGuardado(dbContext,ProteccionFolios.Orden,solicitudAlta,nuevaOrden.id_orden,
                             numero.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -764,17 +764,8 @@ VALUES(@p0,@p1,NULLIF(@p2,N''),@p3,N'Edición de orden en Recepción');",
                             id, UsuarioRecepcion.id_usuario, tipoAntes ?? "", tipoNuevo);
                         AuditarEdicion(db, id, "Tipo de diseño", tipoAntes, tipoNuevo);
                     }
-                    if (dtpEntregaPrueba.SelectedDate.HasValue &&
-                        FlujoDisenoPruebas.LeerFecha(entregaAntes) != dtpEntregaPrueba.SelectedDate.Value.Date)
-                    {
-                        var nuevaFecha = dtpEntregaPrueba.SelectedDate.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-                        db.Database.ExecuteSqlCommand(@"
-DECLARE @bit int=(SELECT TOP(1) id_bitacora FROM dbo.Bitacora WHERE id_orden=@p0 ORDER BY id_bitacora DESC);
-IF @bit IS NULL INSERT dbo.Bitacora(id_orden,fecha_entrega) VALUES(@p0,@p1);
-ELSE UPDATE dbo.Bitacora SET fecha_entrega=@p1 WHERE id_orden=@p0 AND
- (id_bitacora=@bit OR id_bitacora IN(SELECT id_bitacora FROM dbo.FlujoDisenoPruebas WHERE id_orden=@p0));", id, nuevaFecha);
-                        AuditarEdicion(db, id, "Fecha de entrega", entregaAntes, nuevaFecha);
-                    }
+                    if (dtpEntregaPrueba.SelectedDate.HasValue)
+                        FlujoDisenoPruebas.ActualizarEntrega(db, id, UsuarioRecepcion, entregaAntes, dtpEntregaPrueba.SelectedDate.Value);
                     var editados = db.Entry(orden).CurrentValues;
                     foreach (var campo in valores.PropertyNames)
                         AuditarEdicion(db, id, campo, Convert.ToString(valores[campo]), Convert.ToString(editados[campo]));
@@ -807,8 +798,7 @@ ELSE UPDATE dbo.Bitacora SET fecha_entrega=@p1 WHERE id_orden=@p0 AND
             string.Equals(prioridad?.Trim(), "URGENTE", StringComparison.OrdinalIgnoreCase) ? "URGENTE" : "";
 
         private static string EntregaGuardada(ImpresosBDEntities db, int id) =>
-            db.Bitacora.AsNoTracking().Where(b => b.id_orden == id && b.fecha_entrega != null && b.fecha_entrega != "")
-                .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault();
+            FlujoDisenoPruebas.EntregaGuardada(db, id);
 
         private static string FirmaDetalle(DetalleLona d) => d == null ? "" : string.Join(" | ",
             d.Lona, d.Vinil, d.Otro, d.MedidaOtro, d.ObservacionesOtro, d.OtrosVinil, d.Correo);
@@ -850,7 +840,7 @@ VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? 
                 tbRecibe.ItemsSource = AccesosAreaDesarrollo.Receptores();
                 tbRecibe.SelectedValue = UsuarioRecepcion?.id_usuario;
                 tbCostoAnterior.Text = "0";
-                dtpEntregaPrueba.SelectedDate = DateTime.Today.AddDays(2);
+                dtpEntregaPrueba.SelectedDate = null;
 
                 /*
                 _usuarios = dbContext.Usuarios.Where(T => T.tipo == "Recepcion" && T.estado == "ACTIVO").ToList();
@@ -884,8 +874,7 @@ VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? 
                     throw new InvalidOperationException("Selecciona un folio existente.");
                 tipoDiseno = ClasificacionDiseno.Mostrar(ClasificacionDiseno.LeerTipo(dbContext, OrdenElegida.id_orden)).ToUpperInvariant();
                 ClienteOrden = dbContext.Clientes.AsNoTracking().Single(c => c.id_cliente == OrdenElegida.id_cliente);
-                var fecha = dbContext.Bitacora.Where(b => b.id_orden == OrdenElegida.id_orden)
-                    .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault();
+                var fecha = EntregaGuardada(dbContext, OrdenElegida.id_orden);
                 fechaEntrega = FlujoDisenoPruebas.LeerFecha(fecha)?.ToString("dd/MM/yyyy") ?? "Sin fecha";
                 if (FlujoDisenoPruebas.EsLona(OrdenElegida)) detalleLona = DetalleLona.Leer(dbContext, OrdenElegida);
             }
