@@ -128,9 +128,9 @@ namespace ImpresosAlvarez
             var comparador = FlujoDisenoPruebas.Cultura.CompareInfo;
             var alcance = datos.Where(f => buscar == "" || comparador.IndexOf(f.Folio+" "+f.Trabajo+" "+f.Cliente,
                 buscar,CompareOptions.IgnoreCase|CompareOptions.IgnoreNonSpace)>=0).ToList();
-            var visibles = alcance.Where(f => estado == "Terminadas" ? f.Estado == "Terminada" : estado == "Históricas" ?
-                f.Estado == "Histórica" : f.Estado != "Terminada" && f.Estado != "Histórica" && f.Etapa == area)
-                .OrderBy(f => f.Riesgo).ThenByDescending(f => f.Prioridad == "URGENTE").ThenBy(f => f.Folio).ToList();
+            var visibles = SemaforoEntrega.Ordenar(alcance.Where(f => estado == "Terminadas" ? f.Estado == "Terminada" : estado == "Históricas" ?
+                f.Estado == "Histórica" : f.Estado != "Terminada" && f.Estado != "Histórica" && f.Etapa == area),
+                f => f.FechaEntrega,f => SemaforoEntrega.EsUrgente(f.Prioridad),f => f.Id).ToList();
             Ordenes.ItemsSource = visibles;
             Ordenes.SelectedItem = visibles.FirstOrDefault(f => f.Id == id);
             if(area=="TERMINADO")

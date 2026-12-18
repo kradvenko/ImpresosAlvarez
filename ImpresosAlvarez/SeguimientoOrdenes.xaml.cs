@@ -41,7 +41,10 @@ namespace ImpresosAlvarez
     public partial class SeguimientoOrdenes : Window
     {
         List<Ordenes> ListaOrdenes;
-        private readonly System.Windows.Threading.DispatcherTimer refrescoPorEntregar=
+        private string areaConsulta;
+        private double? folioConsulta;
+        private int? clienteConsulta;
+        private readonly System.Windows.Threading.DispatcherTimer refrescoOrdenes=
             new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(20)};
         List<Clientes> ListaClientes;
         Ordenes OrdenElegida;
@@ -53,16 +56,16 @@ namespace ImpresosAlvarez
         {
             InitializeComponent();
             this.CurrentUser = CurrentUser;
-            refrescoPorEntregar.Tick += (origen,args) => { ActualizarPorEntregar(); CargarHistorial(); };
+            refrescoOrdenes.Tick += (origen,args) => { ActualizarListaOperativa(); CargarHistorial(); };
             Loaded += (origen, args) =>
             {
                 FlujoDisenoPruebas.OrdenesActualizadas += ActualizarHistorialAlCambiar;
-                refrescoPorEntregar.Start();
+                refrescoOrdenes.Start();
             };
             Closed += (origen, args) =>
             {
                 FlujoDisenoPruebas.OrdenesActualizadas -= ActualizarHistorialAlCambiar;
-                refrescoPorEntregar.Stop();
+                refrescoOrdenes.Stop();
             };
         }
 
@@ -71,26 +74,56 @@ namespace ImpresosAlvarez
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 if (!IsLoaded) return;
-                ActualizarPorEntregar();
+                ActualizarListaOperativa();
                 CargarHistorial();
             }));
         }
 
-        private void ActualizarPorEntregar()
+        private sealed class FechaOrden
         {
-            if (!IsLoaded || !Equals(cbAreas.SelectedValue,"POR ENTREGAR") ||
-                !string.IsNullOrWhiteSpace(tbNumeroOrden.Text) || tbClientes.SelectedItem != null) return;
-            int? seleccion=OrdenElegida?.id_orden;
-            try
+            public int Id { get; set; }
+            public string Entrega { get; set; }
+        }
+
+        private void ConsultarLista(bool conservarSeleccion)
+        {
+            int? seleccion=conservarSeleccion ? OrdenElegida?.id_orden : null;
+            using(var db=new ImpresosBDEntities())
             {
-                using(var db=new ImpresosBDEntities())
-                    ListaOrdenes=db.Ordenes.AsNoTracking().Where(o=>o.estado=="POR ENTREGAR").OrderByDescending(o=>o.id_orden).ToList();
-                if(dgOrdenes.ItemsSource is ICollection<Ordenes> anterior &&
-                    anterior.Select(o=>o.id_orden).SequenceEqual(ListaOrdenes.Select(o=>o.id_orden))) return;
-                dgOrdenes.ItemsSource=ListaOrdenes;
-                dgOrdenes.SelectedItem=ListaOrdenes.FirstOrDefault(o=>o.id_orden==seleccion);
+                IQueryable<Ordenes> consulta=db.Ordenes.AsNoTracking();
+                if(folioConsulta.HasValue) consulta=consulta.Where(o=>o.numero==folioConsulta.Value);
+                else if(clienteConsulta.HasValue) consulta=consulta.Where(o=>o.id_cliente==clienteConsulta.Value);
+                else if(areaConsulta!=null) consulta=consulta.Where(o=>o.estado==areaConsulta);
+                else return;
+                // Una sola lectura de fechas; misma preferencia que la ficha de Seguimiento.
+                const string sql=@"SELECT o.id_orden AS Id,COALESCE(NULLIF(LTRIM(RTRIM(propia.fecha_entrega)),N''), historica.fecha_entrega) AS Entrega
+FROM dbo.Ordenes o
+LEFT JOIN dbo.FlujoDisenoPruebas f ON f.id_orden=o.id_orden
+LEFT JOIN dbo.Bitacora propia ON propia.id_bitacora=f.id_bitacora
+OUTER APPLY (SELECT TOP(1) b.fecha_entrega FROM dbo.Bitacora b WHERE b.id_orden=o.id_orden
+ AND NULLIF(LTRIM(RTRIM(b.fecha_entrega)),N'') IS NOT NULL ORDER BY b.id_bitacora DESC) historica
+WHERE (@folio IS NOT NULL AND o.numero=@folio)
+ OR (@folio IS NULL AND @cliente IS NOT NULL AND o.id_cliente=@cliente)
+ OR (@folio IS NULL AND @cliente IS NULL AND o.estado=@area);";
+                var fechas=db.Database.SqlQuery<FechaOrden>(sql,
+                    new System.Data.SqlClient.SqlParameter("@folio",System.Data.SqlDbType.Float){Value=(object)folioConsulta??DBNull.Value},
+                    new System.Data.SqlClient.SqlParameter("@cliente",System.Data.SqlDbType.Int){Value=(object)clienteConsulta??DBNull.Value},
+                    new System.Data.SqlClient.SqlParameter("@area",System.Data.SqlDbType.NVarChar,30){Value=(object)areaConsulta??DBNull.Value})
+                    .ToDictionary(f=>f.Id,f=>FlujoDisenoPruebas.LeerFecha(f.Entrega));
+                ListaOrdenes=SemaforoEntrega.Ordenar(consulta.ToList(),o=>fechas.TryGetValue(o.id_orden,out var fecha)?fecha:null,
+                    o=>SemaforoEntrega.EsUrgente(o.prioridad),o=>o.id_orden).ToList();
             }
-            catch(Exception){ dgOrdenes.ToolTip="No se pudo actualizar la lista Por entregar. Se conserva la consulta anterior."; }
+            if(conservarSeleccion && dgOrdenes.ItemsSource is ICollection<Ordenes> anterior &&
+                anterior.Select(o=>o.id_orden).SequenceEqual(ListaOrdenes.Select(o=>o.id_orden))) return;
+            dgOrdenes.ItemsSource=ListaOrdenes;
+            dgOrdenes.SelectedItem=ListaOrdenes.FirstOrDefault(o=>o.id_orden==seleccion);
+        }
+
+        private void ActualizarListaOperativa()
+        {
+            if (!IsLoaded || (!folioConsulta.HasValue && !clienteConsulta.HasValue && (areaConsulta==null || areaConsulta=="ENTREGADO"))) return;
+            try { ConsultarLista(true); }
+            catch(Exception){ dgOrdenes.ToolTip="No se pudo actualizar la lista. Se conserva la consulta anterior."; }
         }
 
         private void CargarHistorial()
@@ -104,6 +137,7 @@ namespace ImpresosAlvarez
             try
             {
                 var h=HistorialSeguimiento.Leer(OrdenElegida.id_orden);
+                EntregaNormal.Text = EntregaLona.Text = h.FechaEntrega?.ToString("dd/MM/yyyy") ?? "Sin fecha";
                 var listas=new[]{h.Diseno,h.Impresion,h.Mili,h.Terminado,h.PorEntregar,h.Entrega};
                 for(int i=0;i<tablas.Length;i++)
                 {
@@ -146,13 +180,11 @@ namespace ImpresosAlvarez
 
         private void cbAreas_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (dgOrdenes == null || !(cbAreas.SelectedValue is string area)) return;
-            using (var db = new ImpresosBDEntities())
-            {
-                ListaOrdenes = db.Ordenes.AsNoTracking().Where(o => o.estado == area)
-                    .OrderByDescending(o => o.id_orden).ToList();
-                dgOrdenes.ItemsSource = ListaOrdenes;
-            }
+            if (dgOrdenes == null || !((cbAreas.SelectedItem as ComboBoxItem)?.Tag is string area)) return;
+            areaConsulta=area;
+            folioConsulta=null;
+            clienteConsulta=null;
+            ConsultarLista(false);
         }
 
         private void dgOrdenes_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -305,9 +337,7 @@ namespace ImpresosAlvarez
             SeguimientoMedidaOtro.Text = detalle.MedidaOtro ?? "";
             SeguimientoObsOtro.Text = detalle.ObservacionesOtro ?? "";
             SeguimientoOtrosVinil.Text = detalle.OtrosVinil ?? "";
-            EntregaLona.Text = db.Bitacora.AsNoTracking()
-                .Where(b => b.id_orden == orden.id_orden && b.fecha_entrega != null && b.fecha_entrega.Trim() != "")
-                .OrderByDescending(b => b.id_bitacora).Select(b => b.fecha_entrega).FirstOrDefault() ?? "";
+            EntregaLona.Text = FlujoDisenoPruebas.LeerFecha(FlujoDisenoPruebas.EntregaGuardada(db,orden.id_orden))?.ToString("dd/MM/yyyy") ?? "Sin fecha";
             ImportesLona.Visibility = CurrentUser?.tipo == "ADMIN" || CurrentUser?.tipo == "RECEPCION"
                 ? Visibility.Visible : Visibility.Collapsed;
             FichaLona.ScrollToTop();
@@ -323,12 +353,9 @@ namespace ImpresosAlvarez
                 {
                     NumeroOrden = double.Parse(tbNumeroOrden.Text);
 
-                    using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
-                    {
-                        ListaOrdenes = dbContext.Ordenes.Where(A => A.numero == NumeroOrden).OrderByDescending(A => A.id_orden).ToList();
-                        dgOrdenes.ItemsSource = null;
-                        dgOrdenes.ItemsSource = ListaOrdenes;
-                    }
+                    folioConsulta=NumeroOrden;
+                    clienteConsulta=null;
+                    ConsultarLista(false);
                 }
             }
         }
@@ -338,12 +365,9 @@ namespace ImpresosAlvarez
             if (tbClientes.SelectedItem != null)
             {
                 Clientes ClienteElegido = (Clientes)tbClientes.SelectedItem;
-                using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
-                {
-                    ListaOrdenes = dbContext.Ordenes.Where(A => A.id_cliente == ClienteElegido.id_cliente).OrderByDescending(A => A.id_orden).ToList();
-                    dgOrdenes.ItemsSource = null;
-                    dgOrdenes.ItemsSource = ListaOrdenes;
-                }
+                clienteConsulta=ClienteElegido.id_cliente;
+                folioConsulta=null;
+                ConsultarLista(false);
             }
         }
 
@@ -364,9 +388,9 @@ namespace ImpresosAlvarez
             if (cbAreas.SelectedIndex < 0) cbAreas.SelectedIndex = 0;
             if(double.TryParse(FolioInicial,out double folio))
             {
-                using(var db=new ImpresosBDEntities())
-                    ListaOrdenes=db.Ordenes.AsNoTracking().Where(o=>o.numero==folio).ToList();
-                dgOrdenes.ItemsSource=ListaOrdenes;
+                folioConsulta=folio;
+                clienteConsulta=null;
+                ConsultarLista(false);
                 tbNumeroOrden.Text=FolioInicial;
                 if(dgOrdenes.Items.Count==1)dgOrdenes.SelectedIndex=0;
             }

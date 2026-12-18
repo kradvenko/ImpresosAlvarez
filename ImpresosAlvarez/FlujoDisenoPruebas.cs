@@ -17,7 +17,7 @@ namespace ImpresosAlvarez
 
         private static SqlConnection Conexion()=>EntornoAprobado.Conexion();
 
-        internal static void RegistrarAlta(ImpresosBDEntities db, Ordenes orden, DateTime fecha, int? usuario, string recibidoPor, string cliente, string correo, int? receptor = null)
+        internal static void RegistrarAlta(ImpresosBDEntities db, Ordenes orden, DateTime? fecha, int? usuario, string recibidoPor, string cliente, string correo, int? receptor = null)
         {
             var bitacora = new Bitacora
             {
@@ -25,7 +25,7 @@ namespace ImpresosAlvarez
                 id_usuario = receptor,
                 nombre_cliente = (cliente ?? "").Substring(0, Math.Min(50, (cliente ?? "").Length)),
                 descripcion = orden.nombre_trabajo.Substring(0, Math.Min(50, orden.nombre_trabajo.Length)),
-                fecha_entrega = fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                fecha_entrega = fecha?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 hora_entrada = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
             };
             db.Bitacora.Add(bitacora);
@@ -65,6 +65,48 @@ BEGIN
     SELECT id_orden,@bitacora,CASE WHEN UPPER(LTRIM(RTRIM(tipo_orden)))=N'LONA/VINIL' THEN N'Plotter' ELSE N'Diseño' END,N'Recepción'
     FROM dbo.Ordenes WHERE id_orden=@p0;
 END;",id);
+                tx.Commit();
+            }
+        }
+
+        internal static string EntregaGuardada(ImpresosBDEntities db, int id) =>
+            db.Database.SqlQuery<string>(@"
+SELECT COALESCE(
+ (SELECT NULLIF(LTRIM(RTRIM(b.fecha_entrega)),N'') FROM dbo.FlujoDisenoPruebas f
+  JOIN dbo.Bitacora b ON b.id_bitacora=f.id_bitacora WHERE f.id_orden=@p0),
+ (SELECT TOP(1) b.fecha_entrega FROM dbo.Bitacora b WHERE b.id_orden=@p0
+  AND NULLIF(LTRIM(RTRIM(b.fecha_entrega)),N'') IS NOT NULL ORDER BY b.id_bitacora DESC));",id).Single();
+
+        // Se ejecuta dentro de la transacción de edición del folio.
+        internal static void ActualizarEntrega(ImpresosBDEntities db, int id, Usuarios usuario, string anterior, DateTime fecha)
+        {
+            string nueva = fecha.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (LeerFecha(anterior) == fecha.Date) return;
+            db.Database.ExecuteSqlCommand(@"
+DECLARE @bit int=(SELECT TOP(1) id_bitacora FROM dbo.Bitacora WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@p0 ORDER BY id_bitacora DESC);
+IF @bit IS NULL INSERT dbo.Bitacora(id_orden,fecha_entrega) VALUES(@p0,@p1);
+ELSE UPDATE dbo.Bitacora SET fecha_entrega=@p1 WHERE id_orden=@p0 AND
+ (id_bitacora=@bit OR id_bitacora IN(SELECT id_bitacora FROM dbo.FlujoDisenoPruebas WHERE id_orden=@p0));
+INSERT dbo.EdicionOrden(id_orden,id_usuario,campo,anterior,nuevo)
+VALUES(@p0,@p2,N'Fecha de entrega',@p3,@p1);", id, nueva, usuario.id_usuario, anterior ?? "");
+        }
+
+        internal static void GuardarFechaDiseno(int id, Usuarios usuario, DateTime? leida, DateTime fecha)
+        {
+            if (usuario == null || (usuario.tipo != "DISEÑO" && usuario.tipo != "ADMIN" && usuario.tipo != "RECEPCION") ||
+                !AccesosAreaDesarrollo.Vigente(usuario))
+                throw new InvalidOperationException("Este perfil no está autorizado para modificar la fecha de entrega.");
+            using (var db = new ImpresosBDEntities())
+            using (var tx = db.Database.BeginTransaction(IsolationLevel.Serializable))
+            {
+                var etapa = db.Database.SqlQuery<string>(
+                    "SELECT estado FROM dbo.Ordenes WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@p0;", id).SingleOrDefault();
+                if (etapa != "DISEÑO")
+                    throw new InvalidOperationException("El folio ya no está en Diseño o Plotter. Actualiza la lista.");
+                string anterior = EntregaGuardada(db, id);
+                if (LeerFecha(anterior) != leida?.Date)
+                    throw new InvalidOperationException("La fecha cambió en otra estación. Vuelve a seleccionar el folio.");
+                ActualizarEntrega(db, id, usuario, anterior, fecha);
                 tx.Commit();
             }
         }
@@ -218,13 +260,10 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
                         }
                     }
                 }
-                else
-                {
-                    cmd.CommandText = @"SELECT u.nombre,d.fecha_inicio,d.hora_inicio,d.fecha_fin,d.hora_fin FROM dbo.Disenos d JOIN dbo.Usuarios u ON u.id_usuario=d.id_usuario WHERE d.id_orden=@id ORDER BY d.id_diseno DESC;";
-                    using (var r = cmd.ExecuteReader())
-                        while (r.Read())
-                            movimientos.Add(Texto(r,0) + " · registro " + Texto(r,1) + " " + Texto(r,2) + " · fin " + Texto(r,3) + " " + Texto(r,4));
-                }
+                cmd.CommandText = @"SELECT u.nombre,d.fecha_inicio,d.hora_inicio,d.fecha_fin,d.hora_fin FROM dbo.Disenos d LEFT JOIN dbo.Usuarios u ON u.id_usuario=d.id_usuario WHERE d.id_orden=@id ORDER BY d.id_diseno DESC;";
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                        movimientos.Add(Texto(r,0) + " · registro anterior " + Texto(r,1) + " " + Texto(r,2) + " · fin " + Texto(r,3) + " " + Texto(r,4));
             }
             return movimientos;
         }
@@ -389,11 +428,7 @@ IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLO
   OR iniciada_utc IS NOT NULL OR terminada_utc IS NOT NULL)))
  OR (@etapa IN(N'IMPRESION',N'MILI') AND EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@etapa))
  THROW 51032,N'El folio ya fue incorporado. Actualiza la lista antes de asignarlo.',1;
-IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.Disenos WITH(HOLDLOCK) WHERE id_orden=@id AND
- (NULLIF(LTRIM(RTRIM(fecha_inicio)),N'') IS NOT NULL OR NULLIF(LTRIM(RTRIM(fecha_fin)),N'') IS NOT NULL)))
- OR (@etapa=N'IMPRESION' AND EXISTS(SELECT 1 FROM dbo.Impresion WITH(HOLDLOCK) WHERE id_orden=@id AND
- (NULLIF(LTRIM(RTRIM(fecha_inicio)),N'') IS NOT NULL OR NULLIF(LTRIM(RTRIM(fecha_fin)),N'') IS NOT NULL)))
- THROW 51033,N'El folio tiene tiempos anteriores en esta etapa. Conserva su operación original hasta revisar esa etapa.',1;
+-- Los registros originales de tiempos se conservan. La nueva etapa operativa sólo se incorpora si el folio sigue activo y no tiene otra etapa operativa.
 
 IF NOT EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id)
 BEGIN

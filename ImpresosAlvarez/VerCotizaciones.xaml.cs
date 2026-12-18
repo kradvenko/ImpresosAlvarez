@@ -887,7 +887,12 @@ namespace ImpresosAlvarez
 
                     _articulo.IdOrden = item.id_orden;
                     _articulo.Cantidad = (int)item.cantidad;
-                    _articulo.Descripcion = item.nombre_trabajo + " TAMAÑO: " + item.tamano + " COLOR: " + item.color_tintas + " PAPEL: " + item.tipo_papel;
+                    if (FlujoDisenoPruebas.EsLona(item))
+                    {
+                        using (var db = new ImpresosBDEntities())
+                            _articulo.Descripcion = DescripcionLona(item, DetalleLona.Leer(db,item));
+                    }
+                    else _articulo.Descripcion = item.nombre_trabajo + " TAMAÑO: " + item.tamano + " COLOR: " + item.color_tintas + " PAPEL: " + item.tipo_papel;
                     _articulo.PrecioUnitario = (double)item.total / (int)item.cantidad;
                     _articulo.Importe = (double)item.total;
 
@@ -895,6 +900,85 @@ namespace ImpresosAlvarez
                 }
                 CalcularTotales();
             }
+        }
+
+        internal static string DescripcionLona(Ordenes orden, DetalleLona detalle)
+        {
+            var partes = new List<string>();
+            var grupos = new List<string>();
+            bool varios = new[]{detalle.Lona,detalle.Vinil,detalle.Otro}.Count(x=>x)>1;
+            void CerrarGrupo()
+            {
+                if (!varios || partes.Count == 0) return;
+                grupos.Add(string.Join(" — ", partes));
+                partes.Clear();
+            }
+            void Agregar(string dato)
+            {
+                if (string.IsNullOrWhiteSpace(dato)) return;
+                dato = System.Text.RegularExpressions.Regex.Replace(dato.Trim(), @"\s+", " ");
+                string token = NormalizarDescripcion(dato);
+                if (token.Length == 0 || token == "NO" || token == "OTRO MATERIAL" || token == "N A" || token == "NO APLICA") return;
+                if (partes.Any(p=>(" "+NormalizarDescripcion(p)+" ").Contains(" "+token+" "))) return;
+                partes.Add(dato);
+            }
+            void Marca(string seleccion, string etiqueta)
+            {
+                if (string.Equals(seleccion?.Trim(), "SI", StringComparison.OrdinalIgnoreCase)) Agregar(etiqueta);
+            }
+
+            Agregar(orden.nombre_trabajo);
+            CerrarGrupo();
+            if (detalle.Lona)
+            {
+                Agregar("LONA");
+                Agregar(orden.lona_medida);
+                Marca(orden.lona_normal,"NORMAL");
+                Marca(orden.lona_traslucida,"TRASLÚCIDA");
+                Marca(orden.lona_impresion_uv,"UV");
+                Marca(orden.lona_impresion_ecosolvente,"ECOSOLVENTE");
+                Marca(orden.lona_acabado_byo,"B Y O");
+                Marca(orden.lona_acabado_bastilla,"BASTILLA");
+                Marca(orden.lona_acabado_sobrante,"CON SOBRANTE");
+                Marca(orden.lona_acabado_bolsa,"CON BOLSA");
+                Agregar(orden.lona_acabado_otro);
+                CerrarGrupo();
+            }
+            if (detalle.Vinil)
+            {
+                Agregar("VINIL");
+                Agregar(orden.vinil_medida);
+                Marca(orden.vinil_econo,"ECONO");
+                Marca(orden.vinil_ecogris,"ECO GRIS");
+                Marca(orden.vinil_alta,"ALTA ADHERENCIA");
+                Marca(orden.vinil_micro,"MICROPERFORADO");
+                Marca(orden.vinil_trans,"TRANSPARENTE");
+                Marca(orden.vinil_est_blanco,"EST. BLANCO");
+                Marca(orden.vinil_est_trans,"EST. TRANS.");
+                Marca(orden.vinil_reflejante,"REFLEJANTE");
+                Marca(orden.vinil_tipo_brillante,"BRILLANTE");
+                Marca(orden.vinil_tipo_mate,"MATE");
+                Marca(orden.vinil_impresion_uv,"UV");
+                Marca(orden.vinil_impresion_ecosolvente,"ECOSOLVENTE");
+                Agregar(detalle.OtrosVinil);
+                CerrarGrupo();
+            }
+            if (detalle.Otro)
+            {
+                Agregar(orden.otro_material);
+                Agregar(detalle.MedidaOtro);
+                CerrarGrupo();
+            }
+            return varios ? string.Join(" / ", grupos) : string.Join(" — ", partes);
+        }
+
+        private static string NormalizarDescripcion(string valor)
+        {
+            string s = new string(valor.Normalize(NormalizationForm.FormD)
+                .Where(c=>System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)!=System.Globalization.UnicodeCategory.NonSpacingMark).ToArray()).ToUpperInvariant();
+            s = s.Replace('×','X');
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(?<=\d)(?=\p{L})|(?<=\p{L})(?=\d)", " ");
+            return System.Text.RegularExpressions.Regex.Replace(s, @"[^\p{L}\p{Nd}]+", " ").Trim();
         }
 
         private void Button_Click_6(object sender, RoutedEventArgs e)

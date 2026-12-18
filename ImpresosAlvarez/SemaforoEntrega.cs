@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 
 namespace ImpresosAlvarez
@@ -10,6 +11,18 @@ namespace ImpresosAlvarez
         internal readonly string Texto;
         internal readonly string Color;
         private SemaforoEntrega(int orden,string texto,string color){Orden=orden;Texto=texto;Color=color;}
+
+        // La fecha de calendario conserva el orden de días hábiles, incluso en fines de semana.
+        internal static IOrderedEnumerable<T> Ordenar<T>(IEnumerable<T> datos, Func<T, DateTime?> fecha,
+            Func<T, bool> urgente, Func<T, int> antiguedad, Func<T, bool> listo = null)
+        {
+            return datos.OrderBy(x => listo != null && !listo(x))
+                .ThenBy(x => fecha(x)?.Date ?? DateTime.MaxValue.Date)
+                .ThenByDescending(urgente).ThenBy(antiguedad);
+        }
+
+        internal static bool EsUrgente(string prioridad) =>
+            string.Equals(prioridad?.Trim(), "URGENTE", StringComparison.OrdinalIgnoreCase);
 
         internal static int? Restantes(DateTime? fecha,ISet<DateTime> feriados=null)
         {

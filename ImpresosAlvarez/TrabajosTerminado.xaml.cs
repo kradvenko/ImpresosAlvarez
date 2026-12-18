@@ -283,12 +283,10 @@ namespace ImpresosAlvarez
         {
             int? id=Seleccion?.Fila.Id;
             var buscar=tbBuscar.Text.Trim().TrimStart('#');
-            var visibles=filas.Where(f=>(VerArchivadas.IsChecked==true?f.Fila.Fin.HasValue:f.Fila.Etapa==Area)&&
-                MaterialesDesarrollo.CoincideMaterial(buscar,f.numero,f.Cliente,f.nombre_trabajo))
-                .OrderBy(f=>string.IsNullOrWhiteSpace(f.fecha_fin))
-                .ThenByDescending(f=>f.Fila.Fin ?? FlujoDisenoPruebas.LeerFecha(f.fecha_fin))
-                .ThenBy(f=>SemaforoEntrega.Calcular(f.Fila.FechaEntrega,false).Orden)
-                .ThenBy(f=>f.Fila.FechaEntrega ?? DateTime.MaxValue).ThenByDescending(f=>f.Prioridad=="URGENTE").ThenBy(f=>f.Fila.Id).ToList();
+            var visibles=SemaforoEntrega.Ordenar(filas.Where(f=>(VerArchivadas.IsChecked==true?f.Fila.Fin.HasValue:f.Fila.Etapa==Area)&&
+                MaterialesDesarrollo.CoincideMaterial(buscar,f.numero,f.Cliente,f.nombre_trabajo)),
+                f=>f.Fila.FechaEntrega,f=>SemaforoEntrega.EsUrgente(f.Prioridad),
+                f=>f.Fila.Id,f=>!string.IsNullOrWhiteSpace(f.fecha_fin)).ToList();
             dgTrabajos.ItemsSource=visibles;
             dgTrabajos.SelectedItem=visibles.FirstOrDefault(f=>f.Fila.Id==id)??(visibles.Count==1?visibles[0]:null);
         }

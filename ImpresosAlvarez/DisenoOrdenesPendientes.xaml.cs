@@ -32,6 +32,9 @@ namespace ImpresosAlvarez
         private int? folioRuta;
         private string rutaLeida;
         private bool cargandoRuta;
+        private int? folioEntrega;
+        private DateTime? fechaLeida;
+        private bool cargandoEntrega;
 
         private bool UsaSolapas => asignados == true;
         private bool EsCola => asignados == false;
@@ -205,14 +208,8 @@ namespace ImpresosAlvarez
             Reasignar.Visibility = Desasignar.Visibility = Motivo.Visibility = EsCola ? Visibility.Collapsed : Visibility.Visible;
             IniciarTrabajo.Visibility = FinalizarTrabajo.Visibility = UsaSolapas ? Visibility.Visible : Visibility.Collapsed;
             Historial.Visibility = EsCola && seleccion == null ? Visibility.Collapsed : Visibility.Visible;
-            var visibles = ordenes
-                .Select(o => new Fila(o))
-                .OrderBy(f => !f.Orden.Operativa)
-                .ThenBy(f => f.Orden.Estado == "Terminada")
-                .ThenBy(f => f.Riesgo)
-                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
-                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
-                .ThenByDescending(f => f.Orden.Id).ToList();
+            var visibles = SemaforoEntrega.Ordenar(ordenes.Select(o => new Fila(o)),f => f.Orden.Entrega,
+                f => SemaforoEntrega.EsUrgente(f.Orden.Prioridad),f => f.Orden.Id).ToList();
 
             int seleccionado = seleccion?.Id ?? 0;
             dibujando = true;
@@ -308,6 +305,7 @@ namespace ImpresosAlvarez
         {
             if (EsCola) Historial.Visibility = seleccion == null ? Visibility.Collapsed : Visibility.Visible;
             MostrarRuta();
+            MostrarEntrega();
             Botones();
             var orden = seleccion;
             int peticion = ++versionHistorial;
@@ -334,6 +332,47 @@ namespace ImpresosAlvarez
             {
                 if (peticion == versionHistorial) Aviso.Text = "No se pudo consultar el historial de la orden.";
             }
+        }
+
+        private void MostrarEntrega()
+        {
+            if (supervision) return;
+            if (folioEntrega != seleccion?.Id || FechaEntregaEdicion.SelectedDate == fechaLeida)
+            {
+                cargandoEntrega = true;
+                try { FechaEntregaEdicion.SelectedDate = seleccion?.Entrega; }
+                finally { cargandoEntrega = false; }
+                folioEntrega = seleccion?.Id;
+                fechaLeida = seleccion?.Entrega;
+            }
+        }
+
+        private void FechaEntrega_Cambio(object sender, SelectionChangedEventArgs e)
+        {
+            if (IsLoaded && !cargandoEntrega) Botones();
+        }
+
+        private async void GuardarEntrega_Click(object sender, RoutedEventArgs e)
+        {
+            if (!PuedeEditarRuta || !FechaEntregaEdicion.SelectedDate.HasValue) return;
+            var orden = seleccion;
+            var usuario = MainWindow.MenuDelModulo(this)?.CurrentUser;
+            var fecha = FechaEntregaEdicion.SelectedDate.Value.Date;
+            var anterior = fechaLeida;
+            operando = true;
+            Botones();
+            try
+            {
+                await Task.Run(() => FlujoDisenoPruebas.GuardarFechaDiseno(orden.Id, usuario, anterior, fecha));
+                var actual = datos.FirstOrDefault(o=>o.Id==orden.Id);
+                if (actual != null) actual.Entrega = fecha;
+                if (seleccion?.Id == orden.Id) { fechaLeida = fecha; seleccion.Entrega = fecha; }
+                Mostrar();
+                Aviso.Text = "#" + orden.Numero + " · Fecha de entrega guardada.";
+                FlujoDisenoPruebas.NotificarCambio();
+            }
+            catch (Exception ex) { Aviso.Text = ex.GetBaseException().Message; }
+            finally { operando = false; Botones(); }
         }
 
         private bool PuedeEditarRuta => !supervision && !completa && !operando &&
@@ -406,6 +445,9 @@ namespace ImpresosAlvarez
                 (seleccion.ResponsableId.HasValue ? seleccion.ResponsableId == IdUsuario : seleccion.Responsable == Actor);
             IniciarTrabajo.IsEnabled = propio && estado == "Asignada";
             FinalizarTrabajo.IsEnabled = propio && estado == "En proceso" && !seleccion.EsperaAutorizacion;
+            FechaEntregaEdicion.IsEnabled = PuedeEditarRuta;
+            GuardarEntrega.IsEnabled = PuedeEditarRuta && FechaEntregaEdicion.SelectedDate.HasValue &&
+                FechaEntregaEdicion.SelectedDate != fechaLeida;
             Ruta.IsReadOnly = !PuedeEditarRuta;
             GuardarRuta.IsEnabled = PuedeEditarRuta && Ruta.Text != rutaLeida;
             CopiarRuta.IsEnabled = seleccion != null && !string.IsNullOrWhiteSpace(Ruta.Text);
@@ -526,10 +568,8 @@ namespace ImpresosAlvarez
         {
             if (!completa || TvLista3 == null) return;
             var ordenes = OrdenesVisibles();
-            var cola = ordenes.Select(o => new Fila(o))
-                .OrderBy(f => f.Riesgo)
-                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
-                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.Orden.Id).ToList();
+            var cola = SemaforoEntrega.Ordenar(ordenes.Select(o => new Fila(o)),f => f.Orden.Entrega,
+                f => SemaforoEntrega.EsUrgente(f.Orden.Prioridad),f => f.Orden.Id).ToList();
             var equipo=personal.Concat(cola.Select(f=>f.Orden.Responsable)).Where(n=>!string.IsNullOrWhiteSpace(n))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             int capacidad=Math.Max(1,(int)((ColumnasTv.ActualHeight-70)/138));

@@ -87,8 +87,8 @@ namespace ImpresosAlvarez
             string filtro=(Filtro.SelectedItem as ComboBoxItem)?.Content as string ?? "Activas";
             var visibles=filtro=="Terminadas"?alcance.Where(f=>f.Fin.HasValue):
                 filtro=="Históricas"?alcance.Where(f=>f.Version==null):activas;
-            var ordenadas=visibles.OrderBy(f=>SemaforoEntrega.Calcular(f.FechaEntrega,false).Orden)
-                .ThenByDescending(f=>f.Prioridad=="URGENTE").ThenBy(f=>f.FechaEntrega??DateTime.MaxValue).ThenBy(f=>f.Id).ToList();
+            var ordenadas=SemaforoEntrega.Ordenar(visibles,f=>f.FechaEntrega,
+                f=>SemaforoEntrega.EsUrgente(f.Prioridad),f=>f.Id).ToList();
             var responsables=personal.Concat(ordenadas.Select(f=>f.Responsable)).Where(n=>!string.IsNullOrWhiteSpace(n))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var grupos=new[]{""}.Concat(responsables).Select(nombre=>ordenadas.Where(f=>f.Responsable==nombre).ToList()).ToArray();
