@@ -144,9 +144,9 @@ namespace ImpresosAlvarez
                 !AccesosAreaDesarrollo.Vigente(UsuarioRecepcion)))return null;
             if (ordenEnEdicion.HasValue) return GuardarEdicion(ordenEnEdicion.Value, confirmar);
             if (ClienteElegido == null ||
-                !dtpFecha.SelectedDate.HasValue)
+                !dtpFecha.SelectedDate.HasValue || !dtpEntregaPrueba.SelectedDate.HasValue)
             {
-                MessageBox.Show("Selecciona un cliente registrado e indica la fecha de solicitud.");
+                MessageBox.Show("Selecciona un cliente registrado e indica las fechas de solicitud y entrega.");
                 return null;
             }
 

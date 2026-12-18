@@ -260,13 +260,10 @@ WHERE m.id_orden=@id ORDER BY m.id_movimiento DESC;";
                         }
                     }
                 }
-                else
-                {
-                    cmd.CommandText = @"SELECT u.nombre,d.fecha_inicio,d.hora_inicio,d.fecha_fin,d.hora_fin FROM dbo.Disenos d JOIN dbo.Usuarios u ON u.id_usuario=d.id_usuario WHERE d.id_orden=@id ORDER BY d.id_diseno DESC;";
-                    using (var r = cmd.ExecuteReader())
-                        while (r.Read())
-                            movimientos.Add(Texto(r,0) + " · registro " + Texto(r,1) + " " + Texto(r,2) + " · fin " + Texto(r,3) + " " + Texto(r,4));
-                }
+                cmd.CommandText = @"SELECT u.nombre,d.fecha_inicio,d.hora_inicio,d.fecha_fin,d.hora_fin FROM dbo.Disenos d LEFT JOIN dbo.Usuarios u ON u.id_usuario=d.id_usuario WHERE d.id_orden=@id ORDER BY d.id_diseno DESC;";
+                using (var r = cmd.ExecuteReader())
+                    while (r.Read())
+                        movimientos.Add(Texto(r,0) + " · registro anterior " + Texto(r,1) + " " + Texto(r,2) + " · fin " + Texto(r,3) + " " + Texto(r,4));
             }
             return movimientos;
         }
@@ -431,11 +428,7 @@ IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLO
   OR iniciada_utc IS NOT NULL OR terminada_utc IS NOT NULL)))
  OR (@etapa IN(N'IMPRESION',N'MILI') AND EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id AND area=@etapa))
  THROW 51032,N'El folio ya fue incorporado. Actualiza la lista antes de asignarlo.',1;
-IF (@etapa=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.Disenos WITH(HOLDLOCK) WHERE id_orden=@id AND
- (NULLIF(LTRIM(RTRIM(fecha_inicio)),N'') IS NOT NULL OR NULLIF(LTRIM(RTRIM(fecha_fin)),N'') IS NOT NULL)))
- OR (@etapa=N'IMPRESION' AND EXISTS(SELECT 1 FROM dbo.Impresion WITH(HOLDLOCK) WHERE id_orden=@id AND
- (NULLIF(LTRIM(RTRIM(fecha_inicio)),N'') IS NOT NULL OR NULLIF(LTRIM(RTRIM(fecha_fin)),N'') IS NOT NULL)))
- THROW 51033,N'El folio tiene tiempos anteriores en esta etapa. Conserva su operación original hasta revisar esa etapa.',1;
+-- Los registros originales de tiempos se conservan. La nueva etapa operativa sólo se incorpora si el folio sigue activo y no tiene otra etapa operativa.
 
 IF NOT EXISTS(SELECT 1 FROM dbo.FlujoDisenoPruebas WITH(UPDLOCK,HOLDLOCK) WHERE id_orden=@id)
 BEGIN

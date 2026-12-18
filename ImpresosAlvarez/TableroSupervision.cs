@@ -365,13 +365,14 @@ JOIN dbo.Ordenes o ON o.id_orden=t.id_orden WHERE o.estado=N'TERMINADO' AND NULL
                 datos.Recepcion=db.Database.SqlQuery<RecepcionFila>($@"
 SELECT o.id_orden AS Id,CONVERT(varchar(24),o.numero) AS Folio,o.nombre_trabajo AS Nombre,ISNULL(c.nombre,N'') AS Cliente, o.cantidad AS Cantidad,
  COALESCE(receptor.nombre COLLATE DATABASE_DEFAULT,o.quien_recibio) AS Capturo, o.hora_solicita AS Hora,o.estado AS Estado,o.prioridad AS Prioridad,o.fecha_solicita AS FechaCaptura,
- b.fecha_entrega AS Entrega, CASE WHEN o.estado=N'DISEÑO' THEN COALESCE(disenador.nombre COLLATE DATABASE_DEFAULT,f.responsable) WHEN o.estado IN(N'IMPRESION',N'MILI',N'TERMINADO')
+ COALESCE(NULLIF(LTRIM(RTRIM(propia.fecha_entrega)),N''),b.fecha_entrega) AS Entrega, CASE WHEN o.estado=N'DISEÑO' THEN COALESCE(disenador.nombre COLLATE DATABASE_DEFAULT,f.responsable) WHEN o.estado IN(N'IMPRESION',N'MILI',N'TERMINADO')
  THEN COALESCE(pa.alias,u.nombre) WHEN o.estado=N'RECEPCION' THEN COALESCE(receptor.nombre COLLATE DATABASE_DEFAULT,o.quien_recibio) END AS Responsable,
  CASE WHEN o.estado=N'DISEÑO' AND (f.area=N'Plotter' OR (f.area IS NULL AND o.tipo_orden=N'LONA/VINIL')) THEN N'Plotter' ELSE o.estado END AS Departamento,
  CAST(CASE WHEN o.estado=N'DISEÑO' AND EXISTS(SELECT 1 FROM dbo.EsperaAutorizacionDisenoPruebas e WHERE e.id_orden=o.id_orden AND e.fin_utc IS NULL) THEN 1 ELSE 0 END AS bit) AS Espera,
  CASE WHEN o.estado=N'DISEÑO' THEN COALESCE(dm.Momento,f.ingresada_utc) WHEN o.estado IN(N'IMPRESION',N'MILI',N'TERMINADO') THEN COALESCE(pm.Momento,p.ingreso_utc) END AS MovimientoUtc
 FROM dbo.Ordenes o LEFT JOIN dbo.Clientes c ON c.id_cliente=o.id_cliente
 LEFT JOIN dbo.FlujoDisenoPruebas f ON f.id_orden=o.id_orden
+LEFT JOIN dbo.Bitacora propia ON propia.id_bitacora=f.id_bitacora
 LEFT JOIN dbo.TrabajoProduccionPruebas p ON p.id_orden=o.id_orden AND p.area=o.estado
 LEFT JOIN dbo.ColaboradorOperativo receptor ON receptor.id_usuario=o.id_receptor_operativo
 LEFT JOIN dbo.ColaboradorOperativo disenador ON disenador.id_usuario=f.id_responsable_operativo
@@ -379,7 +380,7 @@ LEFT JOIN dbo.Usuarios u ON u.id_usuario=p.id_responsable
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias()} pa ON pa.id_usuario=u.id_usuario
 OUTER APPLY(SELECT MAX(m.momento_utc) Momento FROM dbo.MovimientosDisenoPruebas m WHERE m.id_orden=o.id_orden AND o.estado=N'DISEÑO') dm
 OUTER APPLY(SELECT MAX(m.instante_utc) Momento FROM dbo.EventosProduccionPruebas m WHERE m.id_orden=o.id_orden AND m.area=o.estado) pm
-OUTER APPLY(SELECT TOP(1) b.fecha_entrega FROM dbo.Bitacora b WHERE b.id_orden=o.id_orden ORDER BY b.id_bitacora DESC)b
+OUTER APPLY(SELECT TOP(1) b.fecha_entrega FROM dbo.Bitacora b WHERE b.id_orden=o.id_orden AND NULLIF(LTRIM(RTRIM(b.fecha_entrega)),N'') IS NOT NULL ORDER BY b.id_bitacora DESC)b
 WHERE (LTRIM(RTRIM(o.fecha_solicita)) IN(@p0,@p1,@p2,@p3,@p4,@p5,@p6,@p7) OR LEFT(o.fecha_solicita,10)=@p0)
  OR o.estado IN(N'RECEPCION',N'DISEÑO',N'IMPRESION',N'MILI',N'TERMINADO',N'POR ENTREGAR');",parametros).ToList();
                 if (verFinanzas)
@@ -444,8 +445,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             metricas.Children.Clear();contenido.Children.Clear();contenido.ColumnDefinitions.Clear();contenido.RowDefinitions.Clear();
             if(area=="RECEPCION"){Recepcion();return;}
             var activas=Ordenar(datos.Activas.Where(o=>o.Fin==null && o.Estado!="Terminada")).ToList();
-            var listas=datos.Activas.Where(o=>o.Fin.HasValue || o.Estado=="Terminada")
-                .OrderByDescending(o=>o.Fin).ThenBy(o=>o.Riesgo).ThenBy(o=>o.Id).ToList();
+            var listas=Ordenar(datos.Activas.Where(o=>o.Fin.HasValue || o.Estado=="Terminada")).ToList();
             var alertas=Ordenar(activas.Where(Alerta).Concat(listas)).ToList();
             if(area=="DISEÑO")Diseno(activas,alertas);
             else if(area=="IMPRESION")Impresion(activas,listas,alertas);
@@ -603,7 +603,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             if(datos.HayConfirmacion)Indicador("Disponibilidad física",fisicas.Count,"#D6F3E8","✓");
             else Indicador("Recepción física sin registro",null,"#DCE4ED","—");
             Cuadricula(6,3.7,3.2,1.48);
-            Tabla("☷  Pedidos recientes",hoy.OrderByDescending(o=>o.Id).Select(o=>o.Trabajo),0,0,3,3,Azul);
+            Tabla("☷  Pedidos recientes",Ordenar(hoy.Select(o=>o.Trabajo)),0,0,3,3,Azul);
             var compromisos=activas.Where(o=>o.Estado=="POR ENTREGAR"||o.Riesgo<=2||o.RiesgoOperativo).Select(o=>{
                 if(o.Estado=="POR ENTREGAR")o.Disponibilidad=fisicas.Contains(o.Id)?"Recibido físicamente":"Por entregar · recepción física sin constancia";
                 else o.Disponibilidad=o.Riesgo<=1?"Aún en producción o captura":"Pendiente de traslado";
@@ -879,9 +879,7 @@ ELSE EXEC(N'SELECT b.id_orden Id,b.area Area,b.motivo Motivo,b.inicio_utc Inicio
             return datos.Skip(fija?0:pagina%paginas*capacidad).Take(capacidad);
         }
         private static IOrderedEnumerable<Trabajo> Ordenar(IEnumerable<Trabajo> datos)=>
-                        datos.OrderBy(o=>o.Riesgo)
-                .ThenBy(o=>o.Fecha??DateTime.MaxValue).ThenByDescending(o=>o.Urgente)
-                .ThenBy(o=>o.Ingreso??DateTime.MaxValue).ThenBy(o=>o.Id);
+                        SemaforoEntrega.Ordenar(datos,o=>o.Fecha,o=>o.Urgente,o=>o.Id);
 
         private sealed class UniformGridHost:System.Windows.Controls.Primitives.UniformGrid
         {

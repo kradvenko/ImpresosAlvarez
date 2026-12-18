@@ -59,13 +59,15 @@ WHERE a.huella COLLATE Latin1_General_100_BIN2=@huella AND u.estado=N'ACTIVO';",
             var lista = new List<Fila>();
             using (var c = Conexion())
             using (var cmd = new SqlCommand($@"
-SELECT o.id_orden,o.numero,o.nombre_trabajo,o.especificaciones,o.estado,o.prioridad,ISNULL(c.nombre,N''),b.fecha_entrega,
+SELECT o.id_orden,o.numero,o.nombre_trabajo,o.especificaciones,o.estado,o.prioridad,ISNULL(c.nombre,N''),COALESCE(NULLIF(LTRIM(RTRIM(propia.fecha_entrega)),N''),b.fecha_entrega),
        p.origen,p.ingreso_utc,p.inicio_utc,p.fin_utc,p.id_responsable,COALESCE(a.alias,u.nombre,N''),p.maquina,CASE WHEN p.id_orden IS NOT NULL THEN CONVERT(binary(8),p.version_fila) END,p.notas,
        (SELECT COUNT(*) FROM dbo.ActividadTerminadoPruebas x WHERE x.id_orden=p.id_orden AND p.area=N'TERMINADO'),
        (SELECT COUNT(*) FROM dbo.ActividadTerminadoPruebas x WHERE x.id_orden=p.id_orden AND p.area=N'TERMINADO' AND x.fin_utc IS NOT NULL),
        o.solicitante,o.quien_recibio,o.cantidad,o.inicio_impresion,{(area == Mili ? "p.tipo_proceso" : "CAST(NULL AS nvarchar(60))")}
 FROM dbo.Ordenes o
 LEFT JOIN dbo.TrabajoProduccionPruebas p ON p.id_orden=o.id_orden AND p.area=@area
+LEFT JOIN dbo.FlujoDisenoPruebas fd ON fd.id_orden=o.id_orden
+LEFT JOIN dbo.Bitacora propia ON propia.id_bitacora=fd.id_bitacora
 LEFT JOIN dbo.Clientes c ON c.id_cliente=o.id_cliente
 LEFT JOIN dbo.Usuarios u ON u.id_usuario=p.id_responsable
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias(true)} a ON a.id_usuario=p.id_responsable
@@ -199,6 +201,14 @@ WHERE e.id_orden=@id AND e.area=@area ORDER BY e.id_evento DESC;",c))
                     while(r.Read())lista.Add(Fecha(r,0)?.ToString("dd/MM/yyyy HH:mm:ss")+" · "+Texto(r,1)+" · "+Texto(r,2)
                         +(Texto(r,3)==Texto(r,4)?"":" · "+(Texto(r,3)==""?"Sin responsable":Texto(r,3))+" → "+Texto(r,4))
                         +(r.IsDBNull(5)?"":" · "+Texto(r,5)));
+                if(area=="IMPRESION")
+                {
+                    cmd.CommandText=@"SELECT u.nombre,i.fecha_inicio,i.hora_inicio,i.fecha_fin,i.hora_fin
+FROM dbo.Impresion i LEFT JOIN dbo.Usuarios u ON u.id_usuario=i.id_usuario
+WHERE i.id_orden=@id ORDER BY i.id_impresion DESC;";
+                    using(var r=cmd.ExecuteReader())
+                        while(r.Read())lista.Add(Texto(r,0)+" · registro anterior "+Texto(r,1)+" "+Texto(r,2)+" · fin "+Texto(r,3)+" "+Texto(r,4));
+                }
             }
             return lista;
         }

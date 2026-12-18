@@ -128,11 +128,9 @@ namespace ImpresosAlvarez
         {
             int? id=Elegida?.Operacion.Id;
             string filtro=tbBuscar.Text.Trim().TrimStart('#');
-            var filas=trabajos.Where(f=>MaterialesDesarrollo.CoincideMaterial(filtro,f.numero,f.Cliente,f.nombre_trabajo,f.Operacion.Especificaciones))
-                .OrderBy(f=>string.IsNullOrWhiteSpace(f.fecha_fin))
-                .ThenByDescending(f=>f.Operacion.Fin ?? FlujoDisenoPruebas.LeerFecha(f.fecha_fin))
-                .ThenBy(f=>SemaforoEntrega.Calcular(f.Operacion.FechaEntrega,false).Orden)
-                .ThenBy(f=>f.Operacion.FechaEntrega ?? DateTime.MaxValue).ThenByDescending(f=>f.Operacion.Prioridad=="URGENTE").ThenBy(f=>f.Operacion.Id).ToList();
+            var filas=SemaforoEntrega.Ordenar(trabajos.Where(f=>MaterialesDesarrollo.CoincideMaterial(filtro,f.numero,f.Cliente,f.nombre_trabajo,f.Operacion.Especificaciones)),
+                f=>f.Operacion.FechaEntrega,f=>SemaforoEntrega.EsUrgente(f.Operacion.Prioridad),
+                f=>f.Operacion.Id,f=>!string.IsNullOrWhiteSpace(f.fecha_fin)).ToList();
             dgTrabajos.ItemsSource=filas;
             dgTrabajos.SelectedItem=filas.FirstOrDefault(f=>f.Operacion.Id==id)??(filas.Count==1?filas[0]:null);
             Botones();

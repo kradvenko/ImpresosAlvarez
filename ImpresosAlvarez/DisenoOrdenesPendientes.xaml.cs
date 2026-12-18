@@ -208,14 +208,8 @@ namespace ImpresosAlvarez
             Reasignar.Visibility = Desasignar.Visibility = Motivo.Visibility = EsCola ? Visibility.Collapsed : Visibility.Visible;
             IniciarTrabajo.Visibility = FinalizarTrabajo.Visibility = UsaSolapas ? Visibility.Visible : Visibility.Collapsed;
             Historial.Visibility = EsCola && seleccion == null ? Visibility.Collapsed : Visibility.Visible;
-            var visibles = ordenes
-                .Select(o => new Fila(o))
-                .OrderBy(f => !f.Orden.Operativa)
-                .ThenBy(f => f.Orden.Estado == "Terminada")
-                .ThenBy(f => f.Riesgo)
-                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
-                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase))
-                .ThenByDescending(f => f.Orden.Id).ToList();
+            var visibles = SemaforoEntrega.Ordenar(ordenes.Select(o => new Fila(o)),f => f.Orden.Entrega,
+                f => SemaforoEntrega.EsUrgente(f.Orden.Prioridad),f => f.Orden.Id).ToList();
 
             int seleccionado = seleccion?.Id ?? 0;
             dibujando = true;
@@ -574,10 +568,8 @@ namespace ImpresosAlvarez
         {
             if (!completa || TvLista3 == null) return;
             var ordenes = OrdenesVisibles();
-            var cola = ordenes.Select(o => new Fila(o))
-                .OrderBy(f => f.Riesgo)
-                .ThenBy(f => f.Orden.Entrega ?? DateTime.MaxValue)
-                .ThenByDescending(f => string.Equals(f.Orden.Prioridad, "URGENTE", StringComparison.OrdinalIgnoreCase)).ThenBy(f => f.Orden.Id).ToList();
+            var cola = SemaforoEntrega.Ordenar(ordenes.Select(o => new Fila(o)),f => f.Orden.Entrega,
+                f => SemaforoEntrega.EsUrgente(f.Orden.Prioridad),f => f.Orden.Id).ToList();
             var equipo=personal.Concat(cola.Select(f=>f.Orden.Responsable)).Where(n=>!string.IsNullOrWhiteSpace(n))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             int capacidad=Math.Max(1,(int)((ColumnasTv.ActualHeight-70)/138));
