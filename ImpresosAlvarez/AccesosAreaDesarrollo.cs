@@ -78,7 +78,24 @@ ORDER BY p.nombre;",area,segundaArea ?? area).ToList();
         }
 
         internal static List<Persona> Receptores() => Personal("RECEPCION");
-        internal static List<Persona> PersonasQueEntregan() => Personal("RECEPCION", Reparto);
+        internal static List<Persona> PersonasQueEntregan()
+        {
+            using(var db=new ImpresosBDEntities())
+                return db.Database.SqlQuery<Persona>(@"
+SELECT p.id_usuario Id,p.nombre Nombre FROM dbo.ColaboradorOperativo p
+JOIN dbo.Usuarios u ON u.id_usuario=p.id_usuario
+WHERE p.habilitado_reparto=1 AND u.estado=N'ACTIVO' ORDER BY p.nombre;").ToList();
+        }
+
+        // Comprueba la autorización dentro de la transacción que registra la entrega.
+        internal static void ExigirReparto(ImpresosBDEntities db,int id)
+        {
+            if(db.Database.SqlQuery<int>(@"
+SELECT COUNT(*) FROM dbo.ColaboradorOperativo p WITH(HOLDLOCK)
+JOIN dbo.Usuarios u WITH(HOLDLOCK) ON u.id_usuario=p.id_usuario
+WHERE p.id_usuario=@p0 AND p.habilitado_reparto=1 AND u.estado=N'ACTIVO';",id).Single()!=1)
+                throw new InvalidOperationException("El colaborador ya no está autorizado para entregar.");
+        }
 
         internal static Usuarios CrearSesion(string area,Persona persona,Guid revision) =>
             new Usuarios {id_usuario=persona.Id,nombre=persona.Nombre,tipo=Tipo(area),estado="ACTIVO",

@@ -56,7 +56,7 @@ namespace ImpresosAlvarez
         {
             InitializeComponent();
             this.CurrentUser = CurrentUser;
-            refrescoOrdenes.Tick += (origen,args) => { ActualizarListaOperativa(); CargarHistorial(); };
+            refrescoOrdenes.Tick += (origen,args) => { ActualizarListaOperativa(); CargarHistorial(); ActualizarRepartoVisible(); };
             Loaded += (origen, args) =>
             {
                 FlujoDisenoPruebas.OrdenesActualizadas += ActualizarHistorialAlCambiar;
@@ -76,6 +76,7 @@ namespace ImpresosAlvarez
                 if (!IsLoaded) return;
                 ActualizarListaOperativa();
                 CargarHistorial();
+                ActualizarRepartoVisible();
             }));
         }
 
@@ -656,11 +657,21 @@ WHERE (@folio IS NOT NULL AND o.numero=@folio)
             gEntrega.Visibility = Visibility.Hidden;
         }
 
+        private void ActualizarRepartoVisible()
+        {
+            if (!IsLoaded || gEntrega.Visibility!=Visibility.Visible) return;
+            try { ActualizarPersonasQueEntregan(); }
+            catch (Exception) { UsuariosEntrega=null; cbPersonaEntrega.ItemsSource=null; }
+        }
+
         private void ActualizarPersonasQueEntregan()
         {
             var seleccionado = cbPersonaEntrega.SelectedValue;
-            UsuariosEntrega = AccesosAreaDesarrollo.PersonasQueEntregan()
+            var vigentes = AccesosAreaDesarrollo.PersonasQueEntregan()
                 .Select(p=>new Usuarios { id_usuario=p.Id, nombre=p.Nombre }).ToList();
+            if (UsuariosEntrega!=null && UsuariosEntrega.Select(u=>new {u.id_usuario,u.nombre})
+                .SequenceEqual(vigentes.Select(u=>new {u.id_usuario,u.nombre}))) return;
+            UsuariosEntrega=vigentes;
             cbPersonaEntrega.ItemsSource = UsuariosEntrega;
             cbPersonaEntrega.SelectedValue = seleccionado;
         }
@@ -687,6 +698,7 @@ WHERE (@folio IS NOT NULL AND o.numero=@folio)
                     using (var db = new ImpresosBDEntities())
                     using (var tx = db.Database.BeginTransaction())
                     {
+                        AccesosAreaDesarrollo.ExigirReparto(db,responsable.id_usuario);
                         int id = OrdenElegida.id_orden;
                         var hora = DateTime.Now;
                         int filas = db.Database.ExecuteSqlCommand(
@@ -718,37 +730,44 @@ VALUES(@id,SYSUTCDATETIME(),N'Recepción de prueba',N'Entregar',N'POR ENTREGAR',
             }
             if (cbPersonaEntrega.SelectedIndex >= 0)
             {
-                using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
+                try
                 {
-                    Ordenes Orden = dbContext.Ordenes.Where(O => O.id_orden == OrdenElegida.id_orden).FirstOrDefault();
+                    using (ImpresosBDEntities dbContext = new ImpresosBDEntities())
+                    using (var tx = dbContext.Database.BeginTransaction())
+                    {
+                        AccesosAreaDesarrollo.ExigirReparto(dbContext,responsable.id_usuario);
+                        Ordenes Orden = dbContext.Ordenes.Where(O => O.id_orden == OrdenElegida.id_orden).FirstOrDefault();
 
-                    Orden.estado = "ENTREGADO";
-                    Orden.fecha_entregado = DateTime.Now.Date.ToShortDateString();
+                        Orden.estado = "ENTREGADO";
+                        Orden.fecha_entregado = DateTime.Now.Date.ToShortDateString();
 
-                    Usuarios uEntrega = (Usuarios)cbPersonaEntrega.SelectedItem;
+                        Usuarios uEntrega = (Usuarios)cbPersonaEntrega.SelectedItem;
 
-                    Entrega entrega = new Entrega();
+                        Entrega entrega = new Entrega();
 
-                    entrega.id_orden = OrdenElegida.id_orden;
-                    entrega.id_usuario = uEntrega.id_usuario;
-                    entrega.fecha = DateTime.Now.Date.ToShortDateString();
-                    entrega.hora = DateTime.Now.ToString("HH:mm:ss");
-                    entrega.descripcion = "NUEVO SISTEMA";
+                        entrega.id_orden = OrdenElegida.id_orden;
+                        entrega.id_usuario = uEntrega.id_usuario;
+                        entrega.fecha = DateTime.Now.Date.ToShortDateString();
+                        entrega.hora = DateTime.Now.ToString("HH:mm:ss");
+                        entrega.descripcion = "NUEVO SISTEMA";
 
-                    dbContext.Entrega.Add(entrega);
+                        dbContext.Entrega.Add(entrega);
 
-                    dbContext.SaveChanges();
+                        dbContext.SaveChanges();
+                        tx.Commit();
 
-                    FlujoDisenoPruebas.NotificarCambio();
-                    OrdenElegida.estado = "ENTREGADO";
-                    OrdenElegida.fecha_entregado = DateTime.Now.Date.ToShortDateString();
+                        FlujoDisenoPruebas.NotificarCambio();
+                        OrdenElegida.estado = "ENTREGADO";
+                        OrdenElegida.fecha_entregado = DateTime.Now.Date.ToShortDateString();
 
-                    VerificarEstadoOrden();
+                        VerificarEstadoOrden();
 
-                    CargarHistorial();
+                        CargarHistorial();
 
-                    gEntrega.Visibility = Visibility.Hidden;
+                        gEntrega.Visibility = Visibility.Hidden;
+                    }
                 }
+                catch(Exception ex) { MessageBox.Show(ex.GetBaseException().Message,"Seguimiento de Órdenes"); }
             }
         }
     }

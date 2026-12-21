@@ -14,6 +14,7 @@ namespace ImpresosAlvarez
             public int Id { get; set; }
             public string Nombre { get; set; }
             public bool Activo { get; set; }
+            public bool HabilitadoReparto { get; set; }
             public string Areas { get; set; }
             public string Estado => Activo ? "Activo" : "Inactivo";
             public string AreasVisibles => string.Join(", ",(Areas??"").Split(new[]{", "},StringSplitOptions.RemoveEmptyEntries)
@@ -32,6 +33,7 @@ namespace ImpresosAlvarez
             using(var db=new ImpresosBDEntities())
                 return db.Database.SqlQuery<Ficha>(@"
 SELECT p.id_usuario Id,p.nombre Nombre,CONVERT(bit,CASE WHEN u.estado=N'ACTIVO' THEN 1 ELSE 0 END) Activo,
+ p.habilitado_reparto HabilitadoReparto,
  STUFF((SELECT N', '+d.area FROM dbo.ColaboradorDepartamento d WHERE d.id_usuario=p.id_usuario
  ORDER BY d.area FOR XML PATH(''),TYPE).value('.','nvarchar(max)'),1,2,N'') Areas
 FROM dbo.ColaboradorOperativo p JOIN dbo.Usuarios u ON u.id_usuario=p.id_usuario ORDER BY p.nombre;").ToList();
@@ -59,16 +61,13 @@ SELECT COUNT(*) FROM
    WHERE t.id_colaborador=@p0 AND t.fin_utc IS NULL) activos;",id).Single();
         }
 
-        internal static int Guardar(Usuarios actor,int? id,string nombre,bool activo,IEnumerable<string> areas)
+        internal static int Guardar(Usuarios actor,int? id,string nombre,bool activo,IEnumerable<string> areas,bool habilitadoReparto)
         {
             ExigirAdmin(actor);
             nombre=string.Join(" ",(nombre??"").Split((char[])null,StringSplitOptions.RemoveEmptyEntries));
             var membresias=areas.Distinct().ToArray();
             if(nombre.Length==0 || nombre.Length>50)throw new InvalidOperationException("Escribe un nombre de hasta 50 caracteres.");
-            if(membresias.Any(a=>!AccesosAreaDesarrollo.AreasPersonal.Contains(a)))throw new InvalidOperationException("Área no reconocida.");
-            bool reparto = membresias.Contains(AccesosAreaDesarrollo.Reparto);
-            if (reparto && membresias.Length != 1)
-                throw new InvalidOperationException("Reparto se registra sin áreas de acceso operativo.");
+            if(membresias.Any(a=>!AccesosAreaDesarrollo.Areas.Contains(a)))throw new InvalidOperationException("Área no reconocida.");
             if(id==actor.id_usuario && (!activo || !membresias.Contains("ADMIN")))
                 throw new InvalidOperationException("Conserva tu acceso activo a Administración.");
 
@@ -79,10 +78,7 @@ SELECT COUNT(*) FROM
 SELECT COUNT(*) FROM dbo.ColaboradorOperativo WITH(UPDLOCK,HOLDLOCK)
 WHERE nombre=@p0 AND id_usuario<>@p1;",nombre,id??-1).Single()!=0)
                     throw new InvalidOperationException("El nombre ya existe. Agrega áreas al registro que ya está en el catálogo.");
-                if (reparto && id.HasValue && db.Database.SqlQuery<int>(@"
-SELECT COUNT(*) FROM dbo.Usuarios WITH(UPDLOCK,HOLDLOCK) WHERE id_usuario=@p0 AND tipo<>N'COLABORADOR'
- AND NULLIF(LTRIM(RTRIM(pass)),N'') IS NOT NULL;", id.Value).Single() != 0)
-                    throw new InvalidOperationException("Este registro conserva un acceso individual. Selecciona un colaborador sin acceso al sistema para Reparto.");
+
                 if(membresias.Contains("ADMIN") || membresias.Contains("MELE"))
                 {
                     foreach(string especial in membresias.Where(a=>a=="ADMIN" || a=="MELE"))
@@ -100,16 +96,21 @@ WHERE LTRIM(RTRIM(nombre)) COLLATE Latin1_General_100_CI_AI=@p0;",nombre).Single
                     id=db.Database.SqlQuery<int>(@"
 INSERT dbo.Usuarios(nombre,pass,tipo,estado) VALUES(@p0,N'',N'COLABORADOR',@p1);
 SELECT CONVERT(int,SCOPE_IDENTITY());",nombre,activo?"ACTIVO":"INACTIVO").Single();
-                    db.Database.ExecuteSqlCommand("INSERT dbo.ColaboradorOperativo(id_usuario,nombre) VALUES(@p0,@p1);",id.Value,nombre);
+                    db.Database.ExecuteSqlCommand("INSERT dbo.ColaboradorOperativo(id_usuario,nombre,habilitado_reparto) VALUES(@p0,@p1,@p2);",id.Value,nombre,habilitadoReparto);
                 }
                 else
                 {
-                    if(db.Database.ExecuteSqlCommand("UPDATE dbo.ColaboradorOperativo SET nombre=@p1 WHERE id_usuario=@p0;",id.Value,nombre)!=1)
+                    if(db.Database.ExecuteSqlCommand("UPDATE dbo.ColaboradorOperativo SET nombre=@p1,habilitado_reparto=@p2 WHERE id_usuario=@p0;",id.Value,nombre,habilitadoReparto)!=1)
                         throw new InvalidOperationException("El colaborador ya no existe en el catálogo.");
                     db.Database.ExecuteSqlCommand("UPDATE dbo.Usuarios SET estado=@p1 WHERE id_usuario=@p0;",id.Value,activo?"ACTIVO":"INACTIVO");
                 }
-                db.Database.ExecuteSqlCommand("DELETE dbo.ColaboradorDepartamento WHERE id_usuario=@p0;",id.Value);
-                foreach(var area in membresias)
+                // Las membresías previas de Reparto se conservan como área histórica.
+                // El nuevo permiso de entrega es independiente de todas las áreas.
+                var previas=db.Database.SqlQuery<string>(
+                    "SELECT area FROM dbo.ColaboradorDepartamento WITH(UPDLOCK,HOLDLOCK) WHERE id_usuario=@p0;",id.Value).ToArray();
+                foreach(var area in previas.Except(membresias).Where(a=>a!=AccesosAreaDesarrollo.Reparto))
+                    db.Database.ExecuteSqlCommand("DELETE dbo.ColaboradorDepartamento WHERE id_usuario=@p0 AND area=@p1;",id.Value,area);
+                foreach(var area in membresias.Except(previas))
                     db.Database.ExecuteSqlCommand("INSERT dbo.ColaboradorDepartamento(area,id_usuario) VALUES(@p0,@p1);",area,id.Value);
                 tx.Commit();
             }
