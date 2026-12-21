@@ -20,9 +20,11 @@ namespace ImpresosAlvarez
             InitializeComponent();
             Title="Administración · Usuarios"+EntornoAprobado.EtiquetaPruebas;
             var areas=AccesosAreaDesarrollo.AreasPersonal.Select(a=>new KeyValuePair<string,string>(a,AccesosAreaDesarrollo.Etiqueta(a))).ToArray();
-            Perfil.ItemsSource=areas.Where(a=>a.Key!=AccesosAreaDesarrollo.Reparto);
-            Filtro.ItemsSource=new[]{new KeyValuePair<string,string>("","Todas las áreas")}.Concat(areas);
-            foreach(var area in areas)
+            var operativas=areas.Where(a=>a.Key!=AccesosAreaDesarrollo.Reparto).ToArray();
+            Perfil.ItemsSource=operativas;
+            Filtro.ItemsSource=new[]{new KeyValuePair<string,string>("","Todas las áreas")}.Concat(operativas)
+                .Concat(new[]{new KeyValuePair<string,string>(AccesosAreaDesarrollo.Reparto,"Habilitados para Reparto")});
+            foreach(var area in operativas)
                 Membresias.Children.Add(new CheckBox{Content=area.Value,Tag=area.Key,MinWidth=145,Margin=new Thickness(0,5,8,4)});
         }
 
@@ -50,7 +52,8 @@ namespace ImpresosAlvarez
         {
             string area=Filtro.SelectedValue as string;
             Lista.ItemsSource=fichas.Where(f=>f.Activo==(Estados.SelectedIndex!=1) &&
-                (string.IsNullOrEmpty(area) || (f.Areas??"").Split(new[]{", "},StringSplitOptions.None).Contains(area))).ToList();
+                (string.IsNullOrEmpty(area) || (area==AccesosAreaDesarrollo.Reparto ? f.HabilitadoReparto :
+                    (f.Areas??"").Split(new[]{", "},StringSplitOptions.None).Contains(area)))).ToList();
         }
 
         private void Seleccionar(object sender,SelectionChangedEventArgs e)
@@ -64,6 +67,7 @@ namespace ImpresosAlvarez
                 EstadoColaborador.Content=ficha.Activo?"Desactivar colaborador":"Reactivar colaborador";
                 var areas=CatalogoPersonal.Membresias(administrador,ficha.Id);
                 foreach(CheckBox opcion in Membresias.Children)opcion.IsChecked=areas.Contains((string)opcion.Tag);
+                HabilitadoReparto.IsChecked=ficha.HabilitadoReparto;
                 Aviso.Text="";
             });
         }
@@ -77,6 +81,7 @@ namespace ImpresosAlvarez
             EstadoColaborador.IsEnabled=false;
             EstadoColaborador.Content="Desactivar colaborador";
             foreach(CheckBox opcion in Membresias.Children)opcion.IsChecked=false;
+            HabilitadoReparto.IsChecked=false;
             Nombre.Focus();
         }
 
@@ -101,13 +106,13 @@ namespace ImpresosAlvarez
         private void Guardar(object sender,RoutedEventArgs e) => Ejecutar(()=>{
             var areas=Membresias.Children.OfType<CheckBox>().Where(c=>c.IsChecked==true).Select(c=>(string)c.Tag).ToArray();
             bool activo=original?.Activo??true;
-            if(id.HasValue && CatalogoPersonal.Membresias(administrador,id.Value).Except(areas).Any())
+            if(id.HasValue && CatalogoPersonal.Membresias(administrador,id.Value).Except(areas).Any(a=>a!=AccesosAreaDesarrollo.Reparto))
             {
                 int activos=CatalogoPersonal.TrabajosActivos(administrador,id.Value);
                 if(activos>0 && MessageBox.Show(this,"Este colaborador tiene "+activos+" órdenes activas. Sus asignaciones e historial se conservarán. ¿Guardar el cambio?",
                     "Órdenes activas",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
             }
-            var guardado=CatalogoPersonal.Guardar(administrador,id,Nombre.Text,activo,areas);
+            var guardado=CatalogoPersonal.Guardar(administrador,id,Nombre.Text,activo,areas,HabilitadoReparto.IsChecked==true);
             Recargar();
             Limpiar();
             Lista.SelectedItem=((IEnumerable<CatalogoPersonal.Ficha>)Lista.ItemsSource).FirstOrDefault(f=>f.Id==guardado);
