@@ -55,8 +55,8 @@
                 <DataGridTextColumn Header="Solicitado" Binding="{Binding Path=fecha_solicita}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Recibio" Binding="{Binding Path=quien_recibio}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Trabajo" Binding="{Binding Path=nombre_trabajo}" Width="*"></DataGridTextColumn>
-                <DataGridTextColumn Header="Cantidad" Binding="{Binding Path=cantidad}" Width="*"></DataGridTextColumn>
-                <DataGridTextColumn Header="Cotizacion" Binding="{Binding Path=total}" Width="*"></DataGridTextColumn>
+                <DataGridTextColumn Header="Cantidad" Binding="{Binding Path=cantidad, ConverterCulture=en-US, StringFormat={}{0:N0}}" Width="*"></DataGridTextColumn>
+                <DataGridTextColumn Header="Cotizacion" Binding="{Binding Path=total, ConverterCulture=en-US, StringFormat={}{0:N2}}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Autorizado" Binding="{Binding Path=autorizado}" Width="*"></DataGridTextColumn>
             </DataGrid.Columns>
         </DataGrid>

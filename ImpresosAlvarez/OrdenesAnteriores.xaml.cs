@@ -1,4 +1,4 @@
-using ImpresosAlvarez.Entity;
+﻿using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -72,9 +72,9 @@ namespace ImpresosAlvarez
                 _Parent.tbTelefono.Text = Anterior.telefono;
                 _Parent.tbSolicita.Text = Anterior.solicitante;
                 _Parent.tbNombreTrabajoLona.Text = trabajo;
-                _Parent.tbCantidadLona.Text = Anterior.cantidad.ToString();
+                _Parent.tbCantidadLona.Text = FormatoOrden.Unidades(Anterior.cantidad);
                 _Parent.tbDescripcionLona.Text = Anterior.especificaciones;
-                _Parent.tbCostoAnterior.Text = Anterior.costo_anterior.ToString();
+                _Parent.tbCostoAnterior.Text = FormatoOrden.Dinero(Anterior.costo_anterior);
                 _Parent.tbNotas.Text = Anterior.otros_4;
                 _Parent.tbOrdenAnterior.Text = Anterior.numero.ToString();
                 _Parent.dtpFechaNegativo.Text = Anterior.fecha_solicita;
@@ -114,7 +114,7 @@ namespace ImpresosAlvarez
             _Parent.tbTelefono.Text = Anterior.telefono;
             _Parent.tbSolicita.Text = Anterior.solicitante;
             _Parent.tbNombreTrabajo.Text = trabajo;
-            _Parent.tbCantidad.Text = Anterior.cantidad.ToString();
+            _Parent.tbCantidad.Text = FormatoOrden.Unidades(Anterior.cantidad);
             _Parent.tbColorTintas.Text = Anterior.color_tintas;
             _Parent.tbTipoPapel.Text = Anterior.tipo_papel;
             _Parent.cbTamaño.Text = Anterior.tamano;
@@ -122,7 +122,7 @@ namespace ImpresosAlvarez
             _Parent.cbSegundaCopia.Text = Anterior.copia_2;
             _Parent.cbTerceraCopia.Text = Anterior.copia_3;
             _Parent.cbCuartaCopia.Text = Anterior.copia_4;
-            _Parent.tbCostoAnterior.Text = Anterior.costo_anterior.ToString();
+            _Parent.tbCostoAnterior.Text = FormatoOrden.Dinero(Anterior.costo_anterior);
             _Parent.tbNotas.Text = Anterior.otros_4;
             _Parent.tbDescripcion.Text = Anterior.especificaciones;
             _Parent.tbOrdenAnterior.Text = Anterior.numero.ToString();

@@ -107,7 +107,10 @@ FROM evidencia e JOIN dbo.Ordenes o ON o.id_orden=e.id_orden
 JOIN dbo.Usuarios u ON u.id_usuario=e.persona AND u.tipo<>N'SESION AREA'
 LEFT JOIN dbo.ColaboradorOperativo a ON a.id_usuario=e.persona
 LEFT JOIN dbo.OrdenLonaDetalle material ON material.id_orden=o.id_orden
-WHERE e.momento IS NOT NULL AND (@p5=0 OR o.estado<>N'CANCELADA') AND (@p6=0 OR o.id_orden=@p6)
+WHERE NOT EXISTS(SELECT 1 FROM dbo.IA_Comercial_Maquila ext WHERE ext.id_orden=e.id_orden
+ AND e.area IN(N'DISEÑO',N'PLOTTER',N'IMPRESION',N'MILI',N'TERMINADO')
+ AND (ext.modalidad=N'Total' OR (ext.area=e.area AND ext.proceso IN (N'Toda el área',e.actividad,(SELECT tipo_proceso FROM dbo.TrabajoProduccionPruebas WHERE id_orden=e.id_orden AND area=e.area AND e.area=N'MILI')))))
+ AND e.momento IS NOT NULL AND (@p5=0 OR o.estado<>N'CANCELADA') AND (@p6=0 OR o.id_orden=@p6)
   AND ((@p5=0 AND ((e.utc=1 AND e.momento>=@p2 AND e.momento<@p3)
                 OR (e.utc=0 AND e.momento>=@p0 AND e.momento<@p1)))
     OR (@p5=1 AND (@p6<>0 OR

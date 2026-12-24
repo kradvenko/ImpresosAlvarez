@@ -1,4 +1,4 @@
-using ImpresosAlvarez.Entity;
+﻿using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Data.Entity;
@@ -47,7 +47,7 @@ namespace ImpresosAlvarez
                 ColumnaProcesoMili.Visibility = Visibility.Visible;
                 ProcesoMili.Visibility = Visibility.Visible;
                 ProcesoMili.ItemsSource = ProduccionDesarrollo.ProcesosMili;
-                Maquina.Visibility = Visibility.Collapsed;
+
             }
             Title = "Trabajos en " + NombreArea + EntornoAprobado.EtiquetaPruebas;
             FlujoDisenoPruebas.OrdenesActualizadas += Cambiaron;
@@ -91,12 +91,21 @@ namespace ImpresosAlvarez
                     {
                         var anteriores = (EsMili ? new List<vOrdenesImpresion>() : db.vOrdenesImpresion.AsNoTracking().Where(o => o.estado == Area).ToList())
                             .GroupBy(o => o.id_orden).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.id_impresion).First());
-                        return new { Personal = personal, Trabajos = filas.Select(f => new TrabajoTaller(f,
+                        return new { Personal = personal, Maquinas = TallerOperativo.Catalogo(Area), Trabajos = filas.Select(f => new TrabajoTaller(f,
                             anteriores.TryGetValue(f.Id, out var anterior) ? anterior : null)).ToList() };
                     }
                 });
                 if (cerrada || WindowState == WindowState.Minimized || recargaPendiente) return;
                 ActualizarPersonal(lectura.Personal);
+                var nombres=new[]{"Sin máquina"}.Concat(lectura.Maquinas).ToArray();
+                if (!Maquina.Items.Cast<string>().SequenceEqual(nombres))
+                {
+                    var anterior=Maquina.SelectedItem;
+                    Maquina.ItemsSource=nombres;
+                    Maquina.SelectedItem=anterior;
+                    if (Maquina.SelectedIndex<0) Maquina.SelectedIndex=0;
+                    folioEquipo=null;
+                }
                 trabajos = lectura.Trabajos;
                 Mostrar();
             }
@@ -136,11 +145,21 @@ namespace ImpresosAlvarez
             Botones();
         }
 
+        private string Equipo => Maquina.SelectedIndex>0 ? Maquina.SelectedItem as string : null;
+        private int? folioEquipo;
+        private string ultimoEquipo;
         private void Seleccion_Cambio(object sender, SelectionChangedEventArgs e)
         {
             Botones();
             if (!ReferenceEquals(sender,dgTrabajos) || Historial==null) return;
             var fila=Elegida?.Operacion;
+            if (fila!=null && (folioEquipo!=fila.Id || ultimoEquipo!=fila.Maquina))
+            {
+                folioEquipo=fila.Id;
+                ultimoEquipo=fila.Maquina;
+                Maquina.SelectedItem=fila.Maquina;
+                if(Maquina.SelectedIndex<0) Maquina.SelectedIndex=0;
+            }
             try
             {
                 Historial.ItemsSource=fila?.Version!=null?(System.Collections.IEnumerable)ProduccionDesarrollo.Historial(fila.Id,Area):
@@ -165,7 +184,11 @@ namespace ImpresosAlvarez
             bool incorporar = p != null && !operativo && p.Etapa == Area;
             btnAsignar.IsEnabled=(sinCerrar || incorporar)&&!asignado&&ResponsableElegido.HasValue;
             btnDesasignar.IsEnabled=sinCerrar&&asignado;
-            btnReasignar.IsEnabled=sinCerrar&&asignado&&ResponsableElegido.HasValue&&ResponsableElegido!=p.ResponsableId;
+            bool cambiarEquipo=sinCerrar && p.Inicio.HasValue && Maquina.SelectedIndex>=0 && (p.Maquina??"")!=(Equipo??"") &&
+                (!ResponsableElegido.HasValue || ResponsableElegido==p.ResponsableId);
+            btnReasignar.Content=cambiarEquipo?"Cambiar máquina":"Reasignar";
+            btnReasignar.Tag=cambiarEquipo?"Cambiar máquina":"Reasignar";
+            btnReasignar.IsEnabled=cambiarEquipo || (sinCerrar&&asignado&&ResponsableElegido.HasValue&&ResponsableElegido!=p.ResponsableId);
             // Mantener los botones accesibles para explicar por qué una acción está bloqueada.
             btnIniciar.ToolTip = "Inicia el trabajo con el responsable del folio.";
             btnTerminar.ToolTip = "Registra el fin del trabajo en el folio.";
@@ -201,7 +224,7 @@ namespace ImpresosAlvarez
                 case "Iniciar":
                     if (fin) return "El trabajo ya finalizó. Usa Enviar al siguiente proceso.";
                     if (inicio) return "El trabajo ya está iniciado.";
-                    if (!responsable.HasValue) return "Asigna primero un responsable al folio.";
+                    if (!responsable.HasValue && !ResponsableElegido.HasValue) return "Selecciona un responsable para iniciar.";
                     break;
                 case "Terminar":
                     if (fin) return "El trabajo ya finalizó. Usa Enviar al siguiente proceso.";
@@ -229,11 +252,12 @@ namespace ImpresosAlvarez
         private void Ejecutar(string accion)
         {
             var fila=Elegida?.Operacion;
-            if(fila==null || (fila.Version==null && accion!="Asignar" && accion!="Tomar") || !AutoridadVigente)return;
+            if(fila==null || (fila.Version==null && accion!="Asignar" && accion!="Tomar" && accion!="Iniciar") || !AutoridadVigente)return;
             try
             {
-                if(!ProduccionDesarrollo.Cambiar(fila,Area,actor,accion,ResponsableElegido,Motivo.Text,Maquina.Text,ProcesoMili.SelectedItem as string))
+                if(!ProduccionDesarrollo.Cambiar(fila,Area,actor,accion,ResponsableElegido,Motivo.Text,Equipo,ProcesoMili.SelectedItem as string))
                 { Aviso.Text="El folio cambió de estado o responsable. Actualiza y vuelve a seleccionar."; CargarOrdenes(); return; }
+                folioEquipo=null;
                 Aviso.Text="#" + fila.Folio + (accion=="Iniciar"?" · Trabajo en proceso.":accion=="Terminar"?" · Finalizado en " + NombreArea + ". Ya puedes enviarlo.":" · " + accion + " registrada.");
                 Motivo.Clear();
                 CargarOrdenes();
@@ -247,7 +271,7 @@ namespace ImpresosAlvarez
         private void btnIniciar_Click(object sender,RoutedEventArgs e)
         {
             if (!PuedeContinuar("Iniciar")) return;
-            if (Elegida.Operacion.Version!=null) Ejecutar("Iniciar");
+            if (Elegida.Operacion.Version!=null || Elegida.Anterior?.id_usuario==null) Ejecutar("Iniciar");
             else if (!EsMili) RegistrarImpresionOriginal(false);
         }
 
@@ -317,6 +341,7 @@ namespace ImpresosAlvarez
             {
                 var destino=new SeguimientoOrdenes(actor).AbrirTransferenciaImpresion(this,fila.Id,etapa:Area);
                 if(destino==null)return false;
+                folioEquipo=null;
                 Aviso.Text="#" + fila.Folio + " enviado a " + destino + ".";
                 CargarOrdenes();
                 return true;

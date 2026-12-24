@@ -1,4 +1,4 @@
-using ImpresosAlvarez.Clases;
+﻿using ImpresosAlvarez.Clases;
 using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
@@ -56,6 +56,12 @@ namespace ImpresosAlvarez
         {
             InitializeComponent();
             this.CurrentUser = CurrentUser;
+            if(TallerOperativo.Gestion(CurrentUser))
+            {
+                btnMaquila.Visibility=Visibility.Visible;
+                Loaded+=(s,e)=>ActualizarMaquila();
+                refrescoOrdenes.Tick+=(s,e)=>ActualizarMaquila();
+            }
             refrescoOrdenes.Tick += (origen,args) => { ActualizarListaOperativa(); CargarHistorial(); ActualizarRepartoVisible(); };
             Loaded += (origen, args) =>
             {
@@ -118,6 +124,32 @@ WHERE (@folio IS NOT NULL AND o.numero=@folio)
                 anterior.Select(o=>o.id_orden).SequenceEqual(ListaOrdenes.Select(o=>o.id_orden))) return;
             dgOrdenes.ItemsSource=ListaOrdenes;
             dgOrdenes.SelectedItem=ListaOrdenes.FirstOrDefault(o=>o.id_orden==seleccion);
+        }
+
+        private void Maquila_Click(object sender,RoutedEventArgs e)
+        {
+            try
+            {
+                new MaquilaOrden(CurrentUser,OrdenElegida?.id_orden){Owner=this}.ShowDialog();
+                ActualizarMaquila();
+            }
+            catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message);}
+        }
+
+        private bool consultandoMaquila;
+        private async void ActualizarMaquila()
+        {
+            if(consultandoMaquila || !IsVisible)return;
+            consultandoMaquila=true;
+            try
+            {
+                var avisos=await System.Threading.Tasks.Task.Run(()=>MaquilaOrden.Vencidas());
+                btnMaquila.Content=avisos.Count==0?"Maquila":"Maquila · "+avisos.Count;
+                btnMaquila.Foreground=avisos.Count==0?System.Windows.Media.Brushes.Black:System.Windows.Media.Brushes.DarkRed;
+                btnMaquila.ToolTip=avisos.Count==0?"Control interno de proveedores":string.Join(Environment.NewLine,avisos.Take(10));
+            }
+            catch(Exception ex){btnMaquila.Content="Maquila · ?";btnMaquila.ToolTip=ex.GetBaseException().Message;}
+            finally{consultandoMaquila=false;}
         }
 
         private void ActualizarListaOperativa()
@@ -215,7 +247,7 @@ WHERE (@folio IS NOT NULL AND o.numero=@folio)
                 tbFechaSolicito.Text = OrdenElegida.fecha_solicita;
                 tbHoraSolicito.Text = OrdenElegida.hora_solicita;
                 tbRecibio.Text = OrdenElegida.quien_recibio;
-                tbCantidad.Text = OrdenElegida.cantidad.ToString();
+                tbCantidad.Text = FormatoOrden.Unidades(OrdenElegida.cantidad);
                 tbTintas.Text = OrdenElegida.color_tintas;
                 tbPapel.Text = OrdenElegida.tipo_papel;
                 cbTamanio.Text = OrdenElegida.tamano;
@@ -228,9 +260,9 @@ WHERE (@folio IS NOT NULL AND o.numero=@folio)
                 }
                 tbDel.Text = OrdenElegida.del_numero;
                 tbAl.Text = OrdenElegida.al_numero;
-                tbTotal.Text = OrdenElegida.total.ToString();
-                tbAnticipo.Text = OrdenElegida.anticipo.ToString();
-                tbCostoAnterior.Text = OrdenElegida.costo_anterior.ToString();
+                tbTotal.Text = FormatoOrden.Dinero(OrdenElegida.total);
+                tbAnticipo.Text = FormatoOrden.Dinero(OrdenElegida.anticipo);
+                tbCostoAnterior.Text = FormatoOrden.Dinero(OrdenElegida.costo_anterior);
                 tbOtros1.Text = OrdenElegida.otros_1;
                 tbOtros2.Text = OrdenElegida.otros_2;
                 tbOtros3.Text = OrdenElegida.otros_3;

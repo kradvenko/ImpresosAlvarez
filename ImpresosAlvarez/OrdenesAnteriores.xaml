@@ -41,7 +41,7 @@
                 <DataGridTextColumn Header="Fecha" Binding="{Binding Path=fecha_solicita}" Width="1.5*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Recibio" Binding="{Binding Path=recibio}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Trabajo" Binding="{Binding Path=nombre_trabajo}" Width="2*"></DataGridTextColumn>
-                <DataGridTextColumn Header="Cantidad" Binding="{Binding Path=cantidad}" Width="*"></DataGridTextColumn>
+                <DataGridTextColumn Header="Cantidad" Binding="{Binding Path=cantidad, ConverterCulture=en-US, StringFormat={}{0:N0}}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Tintas" Binding="{Binding Path=color_tintas}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Papel" Binding="{Binding Path=tipo_papel}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Del" Binding="{Binding Path=del_numero}" Width="*"></DataGridTextColumn>
@@ -52,7 +52,7 @@
                 <DataGridTextColumn Header="Perforacion" Binding="{Binding Path=perforacion}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Rojo" Binding="{Binding Path=rojo}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Blanco" Binding="{Binding Path=blanco}" Width="*"></DataGridTextColumn>
-                <DataGridTextColumn Header="Total" Binding="{Binding Path=total}" Width="*"></DataGridTextColumn>
+                <DataGridTextColumn Header="Total" Binding="{Binding Path=total, ConverterCulture=en-US, StringFormat={}{0:N2}}" Width="*"></DataGridTextColumn>
             </DataGrid.Columns>
         </DataGrid>
     </Grid>

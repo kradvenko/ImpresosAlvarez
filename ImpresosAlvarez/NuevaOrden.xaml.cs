@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -50,6 +50,8 @@ namespace ImpresosAlvarez
         public NuevaOrden()
         {
             InitializeComponent();
+            FormatoOrden.Preparar(tbCantidad, tbCotizacion, tbAnticipo, tbCostoAnterior);
+            FormatoOrden.Preparar(tbCantidadLona);
             Title = "Recepción · Nueva orden" + EntornoAprobado.EtiquetaPruebas;
         }
 
@@ -171,7 +173,7 @@ namespace ImpresosAlvarez
             var trabajo = TipoOrden == "LONA/VINIL" ? tbNombreTrabajoLona : tbNombreTrabajo;
             var cantidad = TipoOrden == "LONA/VINIL" ? tbCantidadLona : tbCantidad;
 
-            if (!int.TryParse(cantidad.Text, out var cantidadValida) || cantidadValida < 1)
+            if (!FormatoOrden.Cantidad(cantidad.Text, out var cantidadValida) || cantidadValida < 1)
             {
                 MessageBox.Show("La cantidad debe ser un entero mayor que cero.");
                 cantidad.Focus();
@@ -194,6 +196,7 @@ namespace ImpresosAlvarez
                 return null;
             }
 
+            if (!FormatoOrden.Validar(tbCotizacion, tbAnticipo, tbCostoAnterior)) return null;
             if (tbCotizacion.Text.Length == 0)
             {
                 /*
@@ -201,7 +204,7 @@ namespace ImpresosAlvarez
                 tbCotizacion.Focus();
                 return null;
                 */
-                tbCotizacion.Text = "0";
+                tbCotizacion.Text = "0.00";
             }
 
             if (tbAnticipo.Text.Length == 0)
@@ -211,7 +214,7 @@ namespace ImpresosAlvarez
                 tbAnticipo.Focus();
                 return null;
                 */
-                tbAnticipo.Text = "0";
+                tbAnticipo.Text = "0.00";
             }
 
             if (tbCostoAnterior.Text.Length == 0)
@@ -469,9 +472,9 @@ namespace ImpresosAlvarez
                         nuevaOrden.tipo_orden = TipoOrden;
                         nuevaOrden.estado = "RECEPCION";
                         nuevaOrden.tipo = "COTIZACION";
-                        nuevaOrden.total = float.Parse(tbCotizacion.Text);
-                        nuevaOrden.anticipo = float.Parse(tbAnticipo.Text);
-                        nuevaOrden.costo_anterior = float.Parse(tbCostoAnterior.Text);
+                        nuevaOrden.total = FormatoOrden.Leer(tbCotizacion);
+                        nuevaOrden.anticipo = FormatoOrden.Leer(tbAnticipo);
+                        nuevaOrden.costo_anterior = FormatoOrden.Leer(tbCostoAnterior);
                         nuevaOrden.muestra = "";
                         nuevaOrden.fecha_muestra = "";
                         nuevaOrden.prioridad = cbPrioridad.Text;
@@ -585,11 +588,11 @@ namespace ImpresosAlvarez
             entregaOriginal = EntregaGuardada(db, id);
             dtpEntregaPrueba.SelectedDate = FlujoDisenoPruebas.LeerFecha(entregaOriginal);
             tbOrdenAnterior.Text = orden.orden_anterior;
-            tbCotizacion.Text = (orden.total ?? 0).ToString();
-            tbAnticipo.Text = (orden.anticipo ?? 0).ToString();
-            tbCostoAnterior.Text = (orden.costo_anterior ?? 0).ToString();
+            tbCotizacion.Text = FormatoOrden.Dinero(orden.total ?? 0);
+            tbAnticipo.Text = FormatoOrden.Dinero(orden.anticipo ?? 0);
+            tbCostoAnterior.Text = FormatoOrden.Dinero(orden.costo_anterior ?? 0);
             tbNombreTrabajo.Text = tbNombreTrabajoLona.Text = orden.nombre_trabajo;
-            tbCantidad.Text = tbCantidadLona.Text = orden.cantidad.ToString();
+            tbCantidad.Text = tbCantidadLona.Text = FormatoOrden.Unidades(orden.cantidad);
             tbDescripcion.Text = tbDescripcionLona.Text = orden.especificaciones;
             tbNotasRecepcion.Text = orden.notas_recepcion;
             tbColorTintas.Text = orden.color_tintas;
@@ -670,7 +673,8 @@ namespace ImpresosAlvarez
                     if (orden.estado == "CANCELADA") throw new InvalidOperationException("La orden está cancelada.");
                     bool lona = FlujoDisenoPruebas.EsLona(orden);
                     string trabajo = (lona ? tbNombreTrabajoLona.Text : tbNombreTrabajo.Text).Trim();
-                    if (trabajo == "" || !int.TryParse(lona ? tbCantidadLona.Text : tbCantidad.Text, out int cantidad) || cantidad <= 0)
+                    if (!FormatoOrden.Validar(tbCotizacion, tbAnticipo, tbCostoAnterior)) return null;
+                    if (trabajo == "" || !FormatoOrden.Cantidad(lona ? tbCantidadLona.Text : tbCantidad.Text, out int cantidad) || cantidad <= 0)
                         throw new InvalidOperationException("Indica el trabajo y una cantidad válida.");
                     if (!lona && cbConFolio.Text == "SI" && (tbDelNumero.Text.Trim() == "" || tbAlNumero.Text.Trim() == ""))
                         throw new InvalidOperationException("Indica los números inicial y final del folio del trabajo.");
@@ -685,9 +689,9 @@ namespace ImpresosAlvarez
                     orden.especificaciones = lona ? tbDescripcionLona.Text : tbDescripcion.Text;
                     orden.notas_recepcion = tbNotasRecepcion.Text;
                     orden.otros_4 = tbNotas.Text;
-                    orden.total = float.Parse(tbCotizacion.Text);
-                    orden.anticipo = float.Parse(tbAnticipo.Text);
-                    orden.costo_anterior = float.Parse(tbCostoAnterior.Text);
+                    if (orden.total.HasValue || tbCotizacion.Text!="0.00") orden.total = FormatoOrden.Leer(tbCotizacion, orden.total);
+                    if (orden.anticipo.HasValue || tbAnticipo.Text!="0.00") orden.anticipo = FormatoOrden.Leer(tbAnticipo, orden.anticipo);
+                    if (orden.costo_anterior.HasValue || tbCostoAnterior.Text!="0.00") orden.costo_anterior = FormatoOrden.Leer(tbCostoAnterior, orden.costo_anterior);
                     if (tbRecibe.SelectedItem is AccesosAreaDesarrollo.Persona receptor)
                     {
                         if (!AccesosAreaDesarrollo.Receptores().Any(p => p.Id == receptor.Id && p.Nombre == receptor.Nombre))
@@ -839,7 +843,7 @@ VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? 
                 tbClientes.AutoCompleteSource = _clientes;
                 tbRecibe.ItemsSource = AccesosAreaDesarrollo.Receptores();
                 tbRecibe.SelectedValue = UsuarioRecepcion?.id_usuario;
-                tbCostoAnterior.Text = "0";
+                tbCostoAnterior.Text = "0.00";
                 dtpEntregaPrueba.SelectedDate = null;
 
                 /*
@@ -856,6 +860,11 @@ VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? 
 
         private void PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
+            if (sender == tbCotizacion || sender == tbAnticipo || sender == tbCostoAnterior)
+            {
+                e.Handled = !System.Text.RegularExpressions.Regex.IsMatch(e.Text, "^[0-9.,]+$");
+                return;
+            }
             Regex regex = new Regex("[^0-9]+");
             e.Handled = regex.IsMatch(e.Text);
         }
@@ -2077,7 +2086,7 @@ VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? 
         {
             if (tbCantidad.Text.Length > 0 && tbDelNumero.Text.Length > 0)
             {
-                int Cantidad = int.Parse(tbCantidad.Text);
+                if (!FormatoOrden.Cantidad(tbCantidad.Text, out int Cantidad)) return;
                 int Del = int.Parse(tbDelNumero.Text);
                 int Al = Del + Cantidad - 1;
 
@@ -2087,7 +2096,7 @@ VALUES(@p0,@p1,@p2,@p3,@p4);", id, UsuarioRecepcion.id_usuario, campo, antes ?? 
 
         private void tbCantidad_KeyUp(object sender, KeyEventArgs e)
         {
-            if (int.TryParse(tbCantidad.Text, out var cantidad) && cantidad > 0 &&
+            if (FormatoOrden.Cantidad(tbCantidad.Text, out var cantidad) && cantidad > 0 &&
                 int.TryParse(tbDelNumero.Text, out var desde))
                 tbAlNumero.Text = ((long)desde + cantidad - 1).ToString();
         }

@@ -1,4 +1,4 @@
-<Window x:Class="ImpresosAlvarez.SeguimientoOrdenes"
+﻿<Window x:Class="ImpresosAlvarez.SeguimientoOrdenes"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -35,6 +35,7 @@
                 <RowDefinition Height="0.2*"></RowDefinition>
             </Grid.RowDefinitions>
 
+            <Button x:Name="btnMaquila" Grid.Column="1" Grid.Row="0" Content="Maquila" Margin="3" Visibility="Collapsed" Click="Maquila_Click"/>
             <ComboBox x:Name="cbAreas" Grid.Column="0" Grid.Row="0" Style="{StaticResource ComboBoxFlatStyle}" SelectionChanged="cbAreas_SelectionChanged" SelectedValuePath="Tag">
                 <ComboBoxItem Tag="RECEPCION">Recepción</ComboBoxItem>
                 <ComboBoxItem Tag="DISEÑO">Diseño gráfico y Plotter</ComboBoxItem>
@@ -474,7 +475,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Style="{StaticResource CampoFichaLona}">
                         <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Cantidad"/>
-                        <TextBox Text="{Binding cantidad, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                        <TextBox Text="{Binding cantidad, Mode=OneWay, ConverterCulture=en-US, StringFormat={}{0:N0}}" Style="{StaticResource ValorFichaLona}"/>
                     </StackPanel>
                 </Grid>
                 <UniformGrid Columns="2">
@@ -594,15 +595,15 @@
                     <UniformGrid Columns="3">
                         <StackPanel Style="{StaticResource CampoFichaLona}">
                             <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Cotización"/>
-                            <TextBox Text="{Binding total, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                            <TextBox Text="{Binding total, Mode=OneWay, ConverterCulture=en-US, StringFormat={}{0:N2}}" Style="{StaticResource ValorFichaLona}"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource CampoFichaLona}">
                             <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Anticipo"/>
-                            <TextBox Text="{Binding anticipo, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                            <TextBox Text="{Binding anticipo, Mode=OneWay, ConverterCulture=en-US, StringFormat={}{0:N2}}" Style="{StaticResource ValorFichaLona}"/>
                         </StackPanel>
                         <StackPanel Style="{StaticResource CampoFichaLona}">
                             <TextBlock Style="{StaticResource EtiquetaFichaLona}" Text="Costo anterior"/>
-                            <TextBox Text="{Binding costo_anterior, Mode=OneWay}" Style="{StaticResource ValorFichaLona}"/>
+                            <TextBox Text="{Binding costo_anterior, Mode=OneWay, ConverterCulture=en-US, StringFormat={}{0:N2}}" Style="{StaticResource ValorFichaLona}"/>
                         </StackPanel>
                     </UniformGrid>
                 </StackPanel>

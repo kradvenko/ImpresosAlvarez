@@ -1,4 +1,4 @@
-<Window x:Class="ImpresosAlvarez.TrabajosTerminado"
+﻿<Window x:Class="ImpresosAlvarez.TrabajosTerminado"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -49,7 +49,7 @@
                 <DataGridTextColumn Header="Recibio" Binding="{Binding Path=quien_recibio}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Cliente" Binding="{Binding Cliente}" Width="*"/>
                 <DataGridTextColumn Header="Trabajo" Binding="{Binding Path=nombre_trabajo}" Width="*"></DataGridTextColumn>
-                <DataGridTextColumn Header="Cantidad" Binding="{Binding Path=cantidad}" Width="*"></DataGridTextColumn>
+                <DataGridTextColumn Header="Cantidad" Binding="{Binding Path=cantidad, ConverterCulture=en-US, StringFormat={}{0:N0}}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Enviado a terminado" Binding="{Binding Path=inicio_terminado}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Fecha Inicio" Binding="{Binding Path=fecha_inicio}" Width="*"></DataGridTextColumn>
                 <DataGridTextColumn Header="Hora Inicio" Binding="{Binding Path=hora_inicio}" Width="*"></DataGridTextColumn>

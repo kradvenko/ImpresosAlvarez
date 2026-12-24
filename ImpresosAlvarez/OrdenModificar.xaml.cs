@@ -27,6 +27,7 @@ namespace ImpresosAlvarez
         public OrdenModificar(ControlOrdenes Parent, Ordenes Orden)
         {
             InitializeComponent();
+            FormatoOrden.Preparar(tbCantidad, tbCotizacion, tbAnticipo, tbCostoAnterior);
             this.OrdenElegida = Orden;
             this.ParentForm = Parent;
         }
@@ -49,7 +50,7 @@ namespace ImpresosAlvarez
                 dtpFechaNegativo.SelectedDate = DateTime.Parse(OrdenElegida.fecha_negativo);
             }
             tbNombreTrabajo.Text = OrdenElegida.nombre_trabajo;
-            tbCantidad.Text = OrdenElegida.cantidad.ToString();
+            tbCantidad.Text = FormatoOrden.Unidades(OrdenElegida.cantidad);
             tbColorTintas.Text = OrdenElegida.color_tintas;
             tbTipoPapel.Text = OrdenElegida.tipo_papel;
             cbConFolio.Text = OrdenElegida.con_folio;
@@ -115,9 +116,9 @@ namespace ImpresosAlvarez
             tbOtros3.Text = OrdenElegida.otros_3;
             cbTipoMaquina.Text = OrdenElegida.tipo_maquina;
             tbDescripcion.Text = OrdenElegida.especificaciones;
-            tbCotizacion.Text = OrdenElegida.total.ToString();
-            tbAnticipo.Text = OrdenElegida.anticipo.ToString();
-            tbCostoAnterior.Text = OrdenElegida.costo_anterior.ToString();
+            tbCotizacion.Text = FormatoOrden.Dinero(OrdenElegida.total);
+            tbAnticipo.Text = FormatoOrden.Dinero(OrdenElegida.anticipo);
+            tbCostoAnterior.Text = FormatoOrden.Dinero(OrdenElegida.costo_anterior);
             tbNotas.Text = OrdenElegida.otros_4;
             tbNotasRecepcion.Text = OrdenElegida.notas_recepcion;
         }
@@ -177,13 +178,14 @@ namespace ImpresosAlvarez
                 return;
             }
 
-            if (tbCantidad.Text.Length == 0)
+            if (!FormatoOrden.Cantidad(tbCantidad.Text, out var unidades) || unidades < 1)
             {
                 MessageBox.Show("No ha ingresado una cantidad.");
                 tbCantidad.Focus();
                 return;
             }
 
+            if (!FormatoOrden.Validar(tbCotizacion, tbAnticipo, tbCostoAnterior)) return;
             if (tbCotizacion.Text.Length == 0)
             {
                 /*
@@ -246,7 +248,7 @@ namespace ImpresosAlvarez
                         //ordenModificar.quien_recibio = tbRecibe.Text;
                         //ordenModificar.inicio_diseno = "";
                         ordenModificar.nombre_trabajo = tbNombreTrabajo.Text;
-                        ordenModificar.cantidad = int.Parse(tbCantidad.Text);
+                        ordenModificar.cantidad = unidades;
                         ordenModificar.color_tintas = tbColorTintas.Text;
                         ordenModificar.tipo_papel = tbTipoPapel.Text;
                         ordenModificar.con_folio = cbConFolio.Text;
@@ -269,9 +271,9 @@ namespace ImpresosAlvarez
                         ordenModificar.especificaciones = tbDescripcion.Text;
                         //ordenModificar.estado = "RECEPCION";
                         //ordenModificar.tipo = "COTIZACION";
-                        ordenModificar.total = float.Parse(tbCotizacion.Text);
-                        ordenModificar.anticipo = float.Parse(tbAnticipo.Text);
-                        ordenModificar.costo_anterior = float.Parse(tbCostoAnterior.Text);
+                        ordenModificar.total = FormatoOrden.Leer(tbCotizacion, ordenModificar.total);
+                        ordenModificar.anticipo = FormatoOrden.Leer(tbAnticipo, ordenModificar.anticipo);
+                        ordenModificar.costo_anterior = FormatoOrden.Leer(tbCostoAnterior, ordenModificar.costo_anterior);
                         //ordenModificar.muestra = "";
                         //ordenModificar.fecha_muestra = "";
                         ordenModificar.prioridad = cbPrioridad.Text;
@@ -314,6 +316,11 @@ namespace ImpresosAlvarez
 
         private void PreviewTextInput(object sender, TextCompositionEventArgs e)
         {
+            if (sender == tbCotizacion || sender == tbAnticipo || sender == tbCostoAnterior)
+            {
+                e.Handled = !System.Text.RegularExpressions.Regex.IsMatch(e.Text, "^[0-9.,]+$");
+                return;
+            }
 
         }
 

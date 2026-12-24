@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
@@ -99,7 +99,7 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
         internal static bool Cambiar(Fila fila, string area, Usuarios actor, string accion, int? nuevo, string detalle, string maquina, string proceso = null)
         {
             bool incorporar = fila != null && fila.Version == null && (area == "IMPRESION" || area == Mili) &&
-                fila.Etapa == area && (accion == "Asignar" || accion == "Tomar");
+                fila.Etapa == area && (accion == "Asignar" || accion == "Tomar" || (accion=="Iniciar" && nuevo.HasValue));
             if (fila == null || (fila.Version == null && !incorporar) || !PuedeOperar(actor, area) || !AccesosAreaDesarrollo.Vigente(actor)) return false;
             if (area == Mili && !PuedeOperarMili(actor))
                 throw new InvalidOperationException("El colaborador no está autorizado para operar Mili.");
@@ -109,16 +109,18 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                 (!etapaImpresion && (accion == "Asignar" || accion == "Desasignar" || accion == "Reasignar"))))
                 throw new InvalidOperationException("La corrección requiere Jefatura de Producción o Administración.");
             if (accion == "Tomar") nuevo = actor.id_usuario;
+            if (accion=="Iniciar" && fila.ResponsableId.HasValue) nuevo=null;
+            bool asignarAlInicio=etapaImpresion && accion=="Iniciar" && nuevo.HasValue;
             if ((accion == "Desasignar" || accion == "Reasignar" || accion == "Corregir") && string.IsNullOrWhiteSpace(detalle))
                 throw new InvalidOperationException("Escribe el motivo de la corrección.");
-            if ((accion == "Asignar" || accion == "Reasignar" || accion == "Tomar") &&
+            if ((asignarAlInicio || accion == "Asignar" || accion == "Reasignar" || accion == "Tomar") &&
                 !Personal(area).Exists(p => p.Id == nuevo))
                 throw new InvalidOperationException("Selecciona un colaborador autorizado para esta área.");
 
             if (area == Mili && accion == "Iniciar" && !ProcesosMili.Contains(proceso))
                 throw new InvalidOperationException("Selecciona el tipo de proceso de Mili.");
             bool operarAsignada = etapaImpresion;
-            bool iniciarLibre = etapaImpresion && accion == "Iniciar" && actor.tipo != "ADMIN" &&
+            bool iniciarLibre = asignarAlInicio || etapaImpresion && accion == "Iniciar" && actor.tipo != "ADMIN" &&
                 Personal(area).Any(p => p.Id == actor.id_usuario);
             string condicion, cambio;
             switch (accion)
@@ -135,11 +137,15 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                     cambio = "id_responsable=@nuevo"; break;
                 case "Iniciar":
                     condicion = "(id_responsable=@actor OR (@operarAsignada=1 AND id_responsable IS NOT NULL) OR (@iniciarLibre=1 AND id_responsable IS NULL)) AND inicio_utc IS NULL AND fin_utc IS NULL";
-                    cambio = "id_responsable=COALESCE(id_responsable,@actor),inicio_utc=SYSUTCDATETIME(),maquina=COALESCE(@maquina,maquina),notas=COALESCE(@detalle,notas)" +
+                    cambio = "id_responsable=COALESCE(id_responsable,@nuevo,@actor),inicio_utc=SYSUTCDATETIME(),maquina=@maquina,notas=COALESCE(@detalle,notas)" +
                         (area == Mili ? ",tipo_proceso=@proceso" : ""); break;
                 case "Terminar":
                     condicion = "(id_responsable=@actor OR (@operarAsignada=1 AND id_responsable IS NOT NULL)) AND inicio_utc IS NOT NULL AND fin_utc IS NULL AND (@area<>N'TERMINADO' OR NOT EXISTS(SELECT 1 FROM dbo.ActividadTerminadoPruebas WHERE id_orden=@id AND fin_utc IS NULL))";
                     cambio = "fin_utc=SYSUTCDATETIME(),notas=COALESCE(@detalle,notas)"; break;
+                case "Cambiar máquina":
+                    if (!etapaImpresion) return false;
+                    condicion="inicio_utc IS NOT NULL AND fin_utc IS NULL AND ISNULL(maquina,N'')<>ISNULL(@maquina,N'')";
+                    cambio="maquina=@maquina"; break;
                 case "Corregir":
                     condicion = "fin_utc IS NULL";
                     cambio = "maquina=COALESCE(@maquina,maquina),notas=@detalle"; break;
@@ -155,6 +161,8 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                     cmd.Transaction=tx;
                     cmd.Parameters.Add("@id",SqlDbType.Int).Value=fila.Id;
                     cmd.Parameters.Add("@area",SqlDbType.NVarChar,12).Value=area;
+                    bool registrar=etapaImpresion && accion!="Corregir";
+                    cmd.Parameters.Add("@anterior",SqlDbType.Int).Value=(object)fila.ResponsableId??DBNull.Value;
                     var version = incorporar ? FlujoDisenoPruebas.IncorporarAlAsignar(c, tx, fila.Id, area, actor.id_usuario,
                         AccesosAreaDesarrollo.EsSesionCompartida(actor)) : fila.Version;
                     cmd.Parameters.Add("@version",SqlDbType.Binary,8).Value=version;
@@ -167,6 +175,10 @@ WHERE o.estado=@area OR p.fin_utc IS NOT NULL;", c))
                     AgregarTexto(cmd,"@maquina",50,maquina);
                     AgregarTexto(cmd,"@proceso",60,proceso);
                     cmd.CommandText=@"
+IF @accion IN (N'Iniciar',N'Cambiar máquina',N'Corregir') AND @maquina IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM dbo.MaquinaOperativa WITH(HOLDLOCK) WHERE area=@area AND nombre=@maquina AND activa=1)
+ AND NOT EXISTS(SELECT 1 FROM dbo.TrabajoProduccionPruebas WHERE id_orden=@id AND area=@area AND maquina=@maquina)
+ THROW 51903,N'La máquina ya no está disponible en esta área.',1;
 DECLARE @cambiadas TABLE(anterior int,nuevo int);
 UPDATE dbo.TrabajoProduccionPruebas SET "+cambio+@"
 OUTPUT deleted.id_responsable,inserted.id_responsable INTO @cambiadas
@@ -176,6 +188,7 @@ INSERT dbo.EventosProduccionPruebas(id_orden,area,id_actor,accion,id_anterior,id
 SELECT @id,@area,@actor,@accion,anterior,nuevo,@detalle FROM @cambiadas;
 SELECT COUNT(*) FROM @cambiadas;";
                     bool ok=(int)cmd.ExecuteScalar()==1;
+                    if (ok && registrar) TallerOperativo.Registrar(cmd);
                     if (ok) tx.Commit();
                     return ok;
                 }
@@ -233,12 +246,12 @@ WHERE i.id_orden=@id ORDER BY i.id_impresion DESC;";
  AND e.id_evento>ISNULL((SELECT MAX(i.id_evento) FROM dbo.EventosProduccionPruebas i
   WHERE i.id_orden=p.id_orden AND i.area=p.area AND i.accion=N'Iniciar' AND i.instante_utc<=p.fin_utc),0)
 ), tramos AS (
- SELECT p.area,CASE WHEN primer.id_evento IS NULL THEN p.id_responsable ELSE primer.id_anterior END AS id_usuario,
+ SELECT p.id_orden,p.area,CASE WHEN primer.id_evento IS NULL THEN p.id_responsable ELSE primer.id_anterior END AS id_usuario,
  p.inicio_utc AS inicio,COALESCE(primer.instante_utc,p.fin_utc) AS fin
  FROM etapas p OUTER APPLY(SELECT TOP(1) e.id_evento,e.id_anterior,e.instante_utc
   FROM reasignaciones e WHERE e.id_orden=p.id_orden AND e.area=p.area ORDER BY e.id_evento) primer
  UNION ALL
- SELECT p.area,e.id_nuevo,e.instante_utc,COALESCE(siguiente.instante_utc,p.fin_utc)
+ SELECT p.id_orden,p.area,e.id_nuevo,e.instante_utc,COALESCE(siguiente.instante_utc,p.fin_utc)
  FROM etapas p JOIN reasignaciones e ON e.id_orden=p.id_orden AND e.area=p.area
  OUTER APPLY(SELECT TOP(1) r.instante_utc FROM reasignaciones r
   WHERE r.id_orden=e.id_orden AND r.area=e.area AND r.id_evento>e.id_evento ORDER BY r.id_evento) siguiente
@@ -246,7 +259,10 @@ WHERE i.id_orden=@id ORDER BY i.id_impresion DESC;";
 SELECT t.area,COALESCE(a.alias,u.nombre),SUM(CONVERT(bigint,DATEDIFF(second,t.inicio,t.fin)))
 FROM tramos t JOIN dbo.Usuarios u ON u.id_usuario=t.id_usuario
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias()} a ON a.id_usuario=t.id_usuario
-WHERE t.fin>t.inicio AND u.tipo<>N'SESION AREA'
+WHERE NOT EXISTS(SELECT 1 FROM dbo.IA_Comercial_Maquila m WHERE m.id_orden=t.id_orden AND
+ (m.modalidad=N'Total' OR (m.area=t.area AND m.proceso IN(N'Toda el área',
+ (SELECT tipo_proceso FROM dbo.TrabajoProduccionPruebas WHERE id_orden=t.id_orden AND area=t.area)))))
+ AND t.fin>t.inicio AND u.tipo<>N'SESION AREA'
 GROUP BY t.area,COALESCE(a.alias,u.nombre);", c))
             {
                 cmd.Parameters.Add("@desde", SqlDbType.DateTime2).Value = dia.Date.ToUniversalTime();
@@ -469,7 +485,9 @@ FROM dbo.ActividadTerminadoPruebas a
 JOIN dbo.TrabajoProduccionPruebas p ON p.id_orden=a.id_orden AND p.area=N'TERMINADO'
 JOIN dbo.Usuarios u ON u.id_usuario=a.id_colaborador
 LEFT JOIN {AccesosAreaDesarrollo.OrigenAlias(true)} ac ON ac.id_usuario=a.id_colaborador
-WHERE (@id IS NOT NULL AND a.id_orden=@id) OR (@id IS NULL AND p.fin_utc>=@desde AND p.fin_utc<@hasta);",c))
+WHERE (@id IS NOT NULL AND a.id_orden=@id) OR (@id IS NULL AND p.fin_utc>=@desde AND p.fin_utc<@hasta
+ AND NOT EXISTS(SELECT 1 FROM dbo.IA_Comercial_Maquila m WHERE m.id_orden=a.id_orden AND
+ (m.modalidad=N'Total' OR (m.area=N'TERMINADO' AND m.proceso IN(N'Toda el área',a.actividad)))));",c))
             {
                 cmd.Parameters.Add("@id",SqlDbType.Int).Value=(object)id??DBNull.Value;
                 cmd.Parameters.Add("@desde",SqlDbType.DateTime2).Value=desde.ToUniversalTime();

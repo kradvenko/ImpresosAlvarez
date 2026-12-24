@@ -1,4 +1,4 @@
-using ImpresosAlvarez.Clases;
+﻿using ImpresosAlvarez.Clases;
 using ImpresosAlvarez.Entity;
 using Syncfusion.Windows.Controls.Input;
 using System;
@@ -590,6 +590,13 @@ namespace ImpresosAlvarez
         {
             if (CurrentUser?.tipo != "ADMIN" || !AccesosAreaDesarrollo.Vigente(CurrentUser)) return;
             MostrarModulo(new BonosOperativos(CurrentUser));
+        }
+
+        private void Maquinaria_Click(object sender,RoutedEventArgs e)
+        {
+            if(CurrentUser?.tipo!="ADMIN" || !AccesosAreaDesarrollo.Vigente(CurrentUser))return;
+            try { MostrarModulo(new CatalogoMaquinas(CurrentUser){Owner=this}); }
+            catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message);}
         }
 
         private void btnControlUsuarios_Click(object sender, RoutedEventArgs e)

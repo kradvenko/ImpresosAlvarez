@@ -1,4 +1,4 @@
-<Window x:Class="ImpresosAlvarez.MainWindow"
+﻿<Window x:Class="ImpresosAlvarez.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -887,6 +887,7 @@
 
             <Button x:Name="btnBonosOperativos" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" Content="Productividad y bonos" Click="btnBonosOperativos_Click"/>
             <Button x:Name="btnControlFinanciero" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Control Financiero" Click="btnControlFinanciero_Click"/>
+            <Button x:Name="btnMaquinaria" Grid.Row="0" Grid.Column="2" Style="{StaticResource btnInterfaz01}" Content="Maquinaria" Click="Maquinaria_Click"/>
             <Button x:Name="btnControlUsuarios" Grid.Row="0" Grid.Column="1" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Usuarios" Click="btnControlUsuarios_Click"></Button>
 
             <Button x:Name="btnOrdenesSinFactura" Grid.Row="0" Grid.Column="3" Style="{StaticResource btnInterfaz01}" HorizontalContentAlignment="Stretch" Content="Ordenes sin factura" Click="btnOrdenesSinFactura_Click"></Button>
