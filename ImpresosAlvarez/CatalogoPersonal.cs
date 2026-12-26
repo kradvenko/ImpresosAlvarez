@@ -68,7 +68,7 @@ SELECT COUNT(*) FROM
             var membresias=areas.Distinct().ToArray();
             if(nombre.Length==0 || nombre.Length>50)throw new InvalidOperationException("Escribe un nombre de hasta 50 caracteres.");
             if(membresias.Any(a=>!AccesosAreaDesarrollo.Areas.Contains(a)))throw new InvalidOperationException("Área no reconocida.");
-            if(id==actor.id_usuario && (!activo || !membresias.Contains("ADMIN")))
+            if(id==actor.id_usuario && (!activo || !membresias.Contains(actor.AreaAutenticada??"ADMIN")))
                 throw new InvalidOperationException("Conserva tu acceso activo a Administración.");
 
             using(var db=new ImpresosBDEntities())
@@ -79,9 +79,13 @@ SELECT COUNT(*) FROM dbo.ColaboradorOperativo WITH(UPDLOCK,HOLDLOCK)
 WHERE nombre=@p0 AND id_usuario<>@p1;",nombre,id??-1).Single()!=0)
                     throw new InvalidOperationException("El nombre ya existe. Agrega áreas al registro que ya está en el catálogo.");
 
-                if(membresias.Contains("ADMIN") || membresias.Contains("MELE"))
+                // El alta de la segunda identidad se realiza solo con el registro verificado del 200.
+                if(membresias.Contains("ADMINJR") && (!id.HasValue || db.Database.SqlQuery<int>(
+                    "SELECT COUNT(*) FROM dbo.ColaboradorDepartamento WITH(UPDLOCK,HOLDLOCK) WHERE area=N'ADMINJR' AND id_usuario=@p0;",id.Value).Single()!=1))
+                    throw new InvalidOperationException("Este perfil es individual y requiere su titular autorizado.");
+                if(membresias.Any(AccesosAreaDesarrollo.Administrador) || membresias.Contains("MELE"))
                 {
-                    foreach(string especial in membresias.Where(a=>a=="ADMIN" || a=="MELE"))
+                    foreach(string especial in membresias.Where(a=>AccesosAreaDesarrollo.Administrador(a) || a=="MELE"))
                         if(db.Database.SqlQuery<int>(@"
 SELECT COUNT(*) FROM dbo.ColaboradorDepartamento d WITH(UPDLOCK,HOLDLOCK)
 WHERE d.area=@p0 AND d.id_usuario<>@p1;",especial,id??-1).Single()!=0)
@@ -177,9 +181,26 @@ WHERE a.area=@area AND EXISTS(SELECT 1 FROM dbo.ColaboradorDepartamento d JOIN d
                 q.Parameters.Add("@area",SqlDbType.NVarChar,12).Value=area;
                 q.Parameters.Add("@actor",SqlDbType.Int).Value=actor.id_usuario;
                 c.Open();
-                if(!(q.ExecuteScalar() is Guid revision))
-                    throw new InvalidOperationException("El área necesita al menos un colaborador activo antes de configurar su acceso.");
-                if(actor.AreaAutenticada==area)actor.RevisionAcceso=revision;
+                using (var tx=c.BeginTransaction(IsolationLevel.Serializable))
+                {
+                    q.Transaction=tx;
+                    using(var control=c.CreateCommand())
+                    {
+                        control.Transaction=tx;
+                        control.CommandText=@"SELECT huella FROM dbo.AccesoDepartamento WITH(UPDLOCK,HOLDLOCK)
+ WHERE area<>@area AND huella IS NOT NULL AND (@admin=1 OR area IN ('ADMIN','ADMINJR')) ORDER BY area;";
+                        control.Parameters.Add("@area",SqlDbType.NVarChar,12).Value=area;
+                        control.Parameters.Add("@admin",SqlDbType.Bit).Value=AccesosAreaDesarrollo.Administrador(area);
+                        using(var lector=control.ExecuteReader())
+                            while(lector.Read())
+                                if(AccesosAreaDesarrollo.Verificar(clave,lector.GetString(0)))
+                                    throw new InvalidOperationException("Elige una clave distinta de los perfiles administrativos y de área.");
+                    }
+                    if(!(q.ExecuteScalar() is Guid revision))
+                        throw new InvalidOperationException("El área necesita al menos un colaborador activo antes de configurar su acceso.");
+                    tx.Commit();
+                    if(actor.AreaAutenticada==area)actor.RevisionAcceso=revision;
+                }
             }
         }
     }

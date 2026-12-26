@@ -1,4 +1,4 @@
-using ImpresosAlvarez.Entity;
+﻿using ImpresosAlvarez.Entity;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -12,8 +12,8 @@ namespace ImpresosAlvarez
 {
     internal static class AccesosAreaDesarrollo
     {
-        internal static readonly string[] Areas = { "RECEPCION", "DISENO", "IMPRESION", "TERMINADO", "INVENTARIO", "CONTABILIDAD", "MELE", "ADMIN" };
-        private static readonly string[] Etiquetas = { "Recepción", "Diseño y Plotter", "Impresión y Mili", "Terminado", "Inventario", "Contabilidad", "Jefatura de Producción", "Administración" };
+        internal static readonly string[] Areas = { "RECEPCION", "DISENO", "IMPRESION", "TERMINADO", "INVENTARIO", "CONTABILIDAD", "MELE", "ADMIN", "ADMINJR" };
+        private static readonly string[] Etiquetas = { "Recepción", "Diseño y Plotter", "Impresión y Mili", "Terminado", "Inventario", "Contabilidad", "Jefatura de Producción", "Administración · Sr. Víctor", "Administración · Víctor Jr." };
 
         internal const string Reparto = "REPARTO";
         internal static IEnumerable<string> AreasPersonal => Areas.Concat(new[] { Reparto });
@@ -21,9 +21,10 @@ namespace ImpresosAlvarez
         internal static string OrigenAlias(bool produccion = false) =>
             "(SELECT id_usuario,nombre COLLATE DATABASE_DEFAULT AS alias FROM dbo.ColaboradorOperativo)";
 
-        internal static string Tipo(string area) => area=="DISENO"?"DISEÑO":area=="MELE"?ProduccionDesarrollo.Jefe:area;
+        internal static bool Administrador(string area) => area=="ADMIN" || area=="ADMINJR";
+        internal static string Tipo(string area) => area=="ADMINJR"?"ADMIN":area=="DISENO"?"DISEÑO":area=="MELE"?ProduccionDesarrollo.Jefe:area;
         internal static bool PerfilNativo(string tipo,string area) =>
-            Login.TipoDeSesion(tipo)==Tipo(area) || (tipo=="TALLER" && (area=="IMPRESION" || area=="TERMINADO"));
+            (area!="ADMINJR" && Login.TipoDeSesion(tipo)==Tipo(area)) || (tipo=="TALLER" && (area=="IMPRESION" || area=="TERMINADO"));
 
         internal static string Huella(string secreto)
         {
@@ -33,7 +34,7 @@ namespace ImpresosAlvarez
                 return Convert.ToBase64String(sal) + "$" + Convert.ToBase64String(kdf.GetBytes(32));
         }
 
-        private static bool Verificar(string secreto,string huella)
+        internal static bool Verificar(string secreto,string huella)
         {
             if(string.IsNullOrEmpty(secreto)||secreto.Length>120||string.IsNullOrEmpty(huella))return false;
             string[] partes=huella.Split('$');
@@ -151,7 +152,7 @@ WHERE a.area=@p0 AND a.revision=@p1 AND a.huella IS NOT NULL AND u.id_usuario=@p
                 }
             }
             var personal=Personal(area);
-            if(personal.Count==0)return null;
+            if(personal.Count==0 || (Administrador(area) && personal.Count!=1))return null;
             if(personal.Count==1)return CrearSesion(area,personal[0],revision);
             var w=new Window { Owner=padre,Title="Seleccionar colaborador · "+Etiqueta(area),Width=390,
                 SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner };
