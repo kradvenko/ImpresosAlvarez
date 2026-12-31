@@ -19,9 +19,14 @@ BEGIN TRY
  IF (SELECT COUNT(*) FROM dbo.Usuarios u WITH(UPDLOCK,HOLDLOCK)
   JOIN dbo.ColaboradorOperativo c ON c.id_usuario=u.id_usuario
   JOIN dbo.ColaboradorDepartamento d WITH(UPDLOCK,HOLDLOCK) ON d.id_usuario=u.id_usuario
-  WHERE u.estado='ACTIVO' AND REPLACE(LTRIM(RTRIM(u.nombre)),N'.',N'') COLLATE Latin1_General_100_CI_AI=REPLACE(c.nombre,N'.',N'') AND
-  ((u.id_usuario=8 AND c.nombre COLLATE Latin1_General_100_CI_AI=N'VICTOR' AND d.area='ADMIN' AND u.tipo IN ('ADMIN','ADMINISTRACION'))
-  OR (u.id_usuario=15 AND REPLACE(c.nombre,N'.',N'') COLLATE Latin1_General_100_CI_AI=N'VICTOR JR' AND d.area='RECEPCION' AND u.tipo='RECEPCION')))<>2
+  WHERE u.estado='ACTIVO' AND
+  ((REPLACE(LTRIM(RTRIM(u.nombre)),N'.',N'') COLLATE Latin1_General_100_CI_AI=REPLACE(c.nombre,N'.',N'') AND
+    ((u.id_usuario=8 AND c.nombre COLLATE Latin1_General_100_CI_AI=N'VICTOR' AND d.area='ADMIN' AND u.tipo IN ('ADMIN','ADMINISTRACION'))
+     OR (u.id_usuario=15 AND REPLACE(c.nombre,N'.',N'') COLLATE Latin1_General_100_CI_AI=N'VICTOR JR' AND d.area='RECEPCION' AND u.tipo='RECEPCION')))
+   -- Solo la cuenta VICTOR (8) y el alias exacto de su titular, con la misma área y tipo.
+   OR (u.id_usuario=8 AND d.area='ADMIN' AND u.tipo IN ('ADMIN','ADMINISTRACION')
+    AND u.nombre COLLATE Latin1_General_100_BIN2=N'VICTOR' AND DATALENGTH(CONVERT(nvarchar(max),u.nombre))=DATALENGTH(N'VICTOR')
+    AND c.nombre COLLATE Latin1_General_100_BIN2=N'Sr Víctor' AND DATALENGTH(CONVERT(nvarchar(max),c.nombre))=DATALENGTH(N'Sr Víctor'))))<>2
  OR EXISTS(SELECT 1 FROM dbo.ColaboradorDepartamento WHERE (area='ADMIN' AND id_usuario<>8) OR (area='ADMINJR' AND id_usuario<>15))
  THROW 52003,N'Identidades o permisos distintos. Detener y validar el catálogo.',1;
  IF NOT EXISTS(SELECT 1 FROM dbo.AccesoDepartamento WITH(UPDLOCK,HOLDLOCK) WHERE area='ADMINJR')
